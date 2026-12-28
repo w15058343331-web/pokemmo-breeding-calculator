@@ -107,7 +107,9 @@
   .tree-node.leaf{fill:#f8fafc;stroke:#cbd5e1}
   .tree-node.prebuilt{fill:#fff7ed;stroke:#f59e0b;stroke-width:1.8}
   .tree-node.nature{fill:#fff8e1;stroke:#d99a00}
-  .tree-node.final{fill:#eff6ff;stroke:#1677ff;stroke-width:2}
+   .tree-node.final{fill:#eff6ff;stroke:#1677ff;stroke-width:2}
+   .tree-node.batch-random{fill:#ecfdf3;stroke:#16a34a;stroke-width:2}
+   .tree-node.batch-locked{fill:#f5f3ff;stroke:#7c3aed;stroke-width:1.8}
   .tree-node-label{font-size:9.5px;fill:#172033;font-weight:700}
   .tree-node-sub{font-size:8.5px;fill:#667085}
   .flow-inv{margin-top:10px;font-size:12px;color:#475467;line-height:1.7}
@@ -130,6 +132,27 @@
   .flow-step .num{display:inline-block;width:22px;height:22px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-weight:800;text-align:center;line-height:22px;margin-right:5px}
   .flow-step .res{font-weight:750;color:#172033}
   .flow-step .items{color:#475467}
+  .batch-box{border:1px solid #bfdbfe;background:#f8fbff;border-radius:12px;padding:10px 12px;margin:10px 0;font-size:12px;line-height:1.65}
+  .batch-box h3{margin:0 0 6px;font-size:13px;color:#1d4ed8}
+  .batch-controls{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px}
+  .batch-controls>div{min-width:120px}
+  .batch-controls input[type=number]{width:110px}
+  .batch-controls .check-line{margin:0;padding-bottom:5px}
+  .batch-summary{margin:4px 0 6px;color:#344054}
+  .batch-table{margin-top:6px}
+  .batch-warn{color:#b42318;font-weight:650}
+  .batch-first-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px;margin-top:6px}
+  .batch-first-item{border:1px solid #e4e9f2;border-radius:9px;padding:7px 8px;background:#fff}
+  .batch-first-item label{font-size:11px;margin:0 0 4px;color:#172033}
+   .batch-first-item select{height:30px;padding:4px 6px;font-size:12px}
+   .batch-first-item.random-first{border-color:#16a34a;background:#f0fdf4}
+   .batch-first-item.random-first label{color:#166534}
+   .batch-table tr.batch-row-random td{background:#f0fdf4}
+   .batch-table tr.batch-row-locked td{background:#faf5ff}
+   .batch-legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 3px;font-size:11px;color:#475467}
+   .batch-legend .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+   .batch-legend .dot.random{background:#16a34a}
+   .batch-legend .dot.locked{background:#7c3aed}
   @media(max-width:800px){.layout{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.metrics{grid-template-columns:1fr;gap:6px}}
 </style>
 </head>
@@ -264,6 +287,11 @@
       <section class="card">
         <h2 id="flowTitle">孵蛋流程图 · 不保性格（只保 31 项）</h2>
         <div class="section-sub" id="flowSub"></div>
+        <div class="batch-controls" style="margin-top:10px">
+          <div><label for="parallelEggs">同时孵蛋数（最多 8）</label><input id="parallelEggs" type="number" min="1" max="8" step="1" value="8"></div>
+          <label class="check-line"><input id="firstBatchRandom" type="checkbox" checked> 第一批随机性别（孵化后填实际性别；其余批次锁性别）</label>
+        </div>
+        <div id="flowBatches"></div>
         <div class="tree-legend"><span><i class="legend-dot pre"></i>橙色 = 你素材列表里已有、已直接顶替这一支</span><span><i class="legend-dot"></i>蓝色 = 需要自己合成</span><span>边上紫字 = 这一方亲本要锁的 31 项（对应力量道具）</span></div>
         <div id="flowTree" class="flow-tree"></div>
         <div id="flowInventory" class="flow-inv"></div>
@@ -321,6 +349,8 @@ const NAT_OBJ = window.NATURES || {};
 const NATURES = Object.keys(NAT_OBJ).map(k => ({id:Number(k), ...NAT_OBJ[k]})).sort((a,b)=>a.id-b.id);
 const STORE_KEY = 'pokemmo_materials_v3';
 const TARGET_KEY = 'pokemmo_target_v1';
+const BATCH_KEY = 'pokemmo_batch_v1';
+const FIRST_GENDER_KEY = 'pokemmo_first_batch_genders_v1';
 
 const bitCount = m => { let c=0; while(m){ c += m & 1; m >>= 1; } return c; };
 const weight = v => v >= 1 ? Math.pow(2, v-1) : 0;
@@ -406,6 +436,42 @@ function saveTarget(){
       needHA: document.getElementById('needHA').checked
     }));
   }catch(e){}
+}
+
+function loadBatchSettings(){
+  try { const o=JSON.parse(localStorage.getItem(BATCH_KEY)||'{}'); return o && typeof o==='object' ? o : {}; }
+  catch(e){ return {}; }
+}
+function saveBatchSettings(){
+  try{
+    const pe=document.getElementById('parallelEggs');
+    const fr=document.getElementById('firstBatchRandom');
+    localStorage.setItem(BATCH_KEY, JSON.stringify({
+      parallel: Math.max(1, Math.min(8, parseInt(pe && pe.value,10)||8)),
+      randomFirst: !!(fr && fr.checked)
+    }));
+  }catch(e){}
+}
+function batchSettings(){
+  const pe=document.getElementById('parallelEggs');
+  const fr=document.getElementById('firstBatchRandom');
+  return {
+    parallel: Math.max(1, Math.min(8, parseInt(pe && pe.value,10)||8)),
+    randomFirst: !!(fr && fr.checked)
+  };
+}
+function loadFirstBatchGenders(){
+  try { const a=JSON.parse(localStorage.getItem(FIRST_GENDER_KEY)||'[]'); return Array.isArray(a)?a:[]; }
+  catch(e){ return []; }
+}
+let firstBatchGenders = loadFirstBatchGenders();
+function saveFirstBatchGenders(){
+  try{ localStorage.setItem(FIRST_GENDER_KEY, JSON.stringify(firstBatchGenders)); }catch(e){}
+}
+function ensureFirstBatchGenders(n){
+  if(!Array.isArray(firstBatchGenders)) firstBatchGenders=[];
+  if(firstBatchGenders.length>n) firstBatchGenders=firstBatchGenders.slice(0,n);
+  while(firstBatchGenders.length<n) firstBatchGenders.push('');
 }
 
 function updateTargetInfo(){
@@ -610,6 +676,7 @@ function renderPrice(){
   const f1 = fPrices.reduce((a,b)=>a+b,0)/fPrices.length;
   const pp = parseFloat(document.getElementById('pricePower').value)||0;
   const gf = parseFloat(document.getElementById('priceGender').value)||0;
+  const bs = batchSettings();
   const rows = [];
   for(let k=1;k<=6;k++){
     if(k===1){
@@ -618,8 +685,11 @@ function renderPrice(){
       const leaves = Math.pow(2,k-2);
       const breeds = Math.pow(2,k-1)-1;
       const powerItems = 2*breeds;
-      const cost = leaves*(m1+f1) + powerItems*pp + breeds*gf;
-      rows.push(`<tr><td>${k}V</td><td>${fmt(cost)}</td><td>${fmt(cost)}</td><td>${leaves}</td><td>${leaves}</td><td>${breeds}</td><td>${powerItems} / ${breeds}</td></tr>`);
+      const lv2 = Math.pow(2,k-2);
+      const firstRandom = bs.randomFirst ? Math.min(bs.parallel, lv2) : 0;
+      const locked = breeds - firstRandom;
+      const cost = leaves*(m1+f1) + powerItems*pp + locked*gf;
+      rows.push(`<tr><td>${k}V</td><td>${fmt(cost)}</td><td>${fmt(cost)}</td><td>${leaves}</td><td>${leaves}</td><td>${breeds}</td><td>${powerItems} / ${locked}</td></tr>`);
     }
   }
   const rowsWithNature = rows.map((r,idx)=>{
@@ -629,8 +699,8 @@ function renderPrice(){
     const p = (1 - Math.pow(24/25, breeds))*100;
     return r.replace('</tr>',`<td>${p.toFixed(1)}%</td></tr>`);
   });
-  document.getElementById('priceResult').innerHTML=`<div class="table-wrap" style="margin-top:10px"><table class="price-table"><thead><tr><th>目标 V 数</th><th>公成本</th><th>母成本</th><th>需 1V 公</th><th>需 1V 母</th><th>孵蛋次数</th><th>力量 / 性别费</th><th>中间爆性格</th></tr></thead><tbody>${rowsWithNature.join('')}</tbody></table></div>
-  <div class="note">2V 及以上公/母自造价格相同（每代都要一公一母）；本表按目标各项 1V 公/母均价估算，真正的“怎么买最便宜”看下方最省购买方案。表格默认每个中间蛋都付一次性别指定费，不需要可把该项改成 0。<br><b>中间爆性格：</b>按每颗蛋 1/25 随机出目标性格估算，“至少爆一次”的概率只作参考；不买目标性格底子、不带不变石就不能保证性格，爆性格是白赚，不改变上面的基础造价。</div>`;
+  document.getElementById('priceResult').innerHTML=`<div class="table-wrap" style="margin-top:10px"><table class="price-table"><thead><tr><th>目标 V 数</th><th>公成本</th><th>母成本</th><th>需 1V 公</th><th>需 1V 母</th><th>孵蛋次数</th><th>力量 / 锁性别</th><th>中间爆性格</th></tr></thead><tbody>${rowsWithNature.join('')}</tbody></table></div>
+  <div class="note">2V 及以上公/母自造价格相同（每代都要一公一母）；本表按目标各项 1V 公/母均价估算，真正的“怎么买最便宜”看下方最省购买方案。<br><b>批次：</b>当前按最多同时孵 ${bs.parallel} 个蛋计算${bs.randomFirst?`，第一批 ${Math.min(bs.parallel, 1<<Math.max(0,active.length-2))} 个蛋随机性别免性别费，其余锁性别`:'，所有中间蛋锁性别'}；表格“力量 / 锁性别”列即力量道具数 / 需要锁性别的蛋数。不需要性别费可把该项改成 0。<br><b>中间爆性格：</b>按每颗蛋 1/25 随机出目标性格估算，“至少爆一次”的概率只作参考；不买目标性格底子、不带不变石就不能保证性格，爆性格是白赚，不改变上面的基础造价。</div>`;
   renderBuyPlan();
 }
 const fmt = n => Number.isFinite(n) ? n.toLocaleString('zh-CN',{maximumFractionDigits:2}) : '—';
@@ -770,10 +840,41 @@ function leafBuyPlan(tree, order){
   walk(tree);
   return {buys,missingPrice};
 }
+function batchScheduleForTree(tree, order, parallel, randomFirst){
+  const tasks=[];
+  let seq=0;
+  const walk=n=>{
+    if(!n || n.prebuilt || n.leaf) return 0;
+    const childReady=(n.children||[]).map(walk);
+    const ready=1+Math.max(0,...(childReady.length?childReady:[0]));
+    tasks.push({node:n, ready, seq:seq++});
+    return ready;
+  };
+  walk(tree);
+  const groups={};
+  tasks.forEach(t=>{ (groups[t.ready]=groups[t.ready]||[]).push(t); });
+  const batches=[];
+  Object.keys(groups).map(Number).sort((a,b)=>a-b).forEach(ready=>{
+    const arr=groups[ready].sort((a,b)=>a.node.level-b.node.level || a.seq-b.seq);
+    for(let i=0;i<arr.length;i+=parallel){
+      const chunk=arr.slice(i,i+parallel);
+      batches.push({ready, tasks:chunk, random: batches.length===0 && randomFirst});
+    }
+  });
+  const firstTasks=(batches.length && batches[0].random)?batches[0].tasks:[];
+  tasks.forEach(t=>{ t.random = firstTasks.includes(t); });
+  return {
+    tasks, batches, firstTasks,
+    firstCount: firstTasks.length,
+    total: tasks.length,
+    lockedCount: tasks.filter(t=>!t.random).length
+  };
+}
 function cheapestFlowPlan(stats, targetMask, targetDex){
   const base=flowStockBase(targetMask, targetDex);
   const pp=parseFloat(document.getElementById('pricePower').value)||0;
   const gf=parseFloat(document.getElementById('priceGender').value)||0;
+  const bs=batchSettings();
   const needNature=document.getElementById('needNature').checked;
   const targetNature=document.getElementById('targetNature').value;
   const natureInfo={need:needNature,target:targetNature,missing:false,existing:null,cost:0,buy:false};
@@ -799,10 +900,14 @@ function cheapestFlowPlan(stats, targetMask, targetDex){
     const breeds=breedCountOf(tree);
     const powerCounts=powerItemCountsForTree(tree, order);
     const powerItems=Object.values(powerCounts).reduce((s,n)=>s+n,0);
-    const cost=leafCost + natureInfo.cost + breeds*(2*pp+gf);
+    const powerItemsSafe=powerItems||2*breeds;
+    const batchInfo=batchScheduleForTree(tree, order, bs.parallel, bs.randomFirst);
+    const genderFees=batchInfo.lockedCount*gf;
+    const cost=leafCost + natureInfo.cost + powerItemsSafe*pp + genderFees;
     const saved=tree.saved||0;
-    if(!best || cost<best.cost || (cost===best.cost && saved>best.saved)){
-      best={order,tree,base,stock,buys:lb.buys,cost,leafCost,breeds,powerCounts,powerItems:powerItems||2*breeds,genderFees:breeds*gf,saved,missingPrice:lb.missingPrice,nature:natureInfo};
+    if(!best || cost<best.cost || (cost===best.cost && saved>best.saved) || (cost===best.cost && saved===best.saved && batchInfo.batches.length<best.batchRounds)){
+      best={order,tree,base,stock,buys:lb.buys,cost,leafCost,breeds,powerCounts,powerItems:powerItemsSafe,genderFees,genderFeeCount:batchInfo.lockedCount,saved,missingPrice:lb.missingPrice,nature:natureInfo,
+        batchRounds:batchInfo.batches.length,batchFirstCount:batchInfo.firstCount,batchInfo};
     }
   }
   return best;
@@ -853,7 +958,7 @@ function renderBuyPlan(){
   });
   const pp=parseFloat(document.getElementById('pricePower').value)||0;
   const gf=parseFloat(document.getElementById('priceGender').value)||0;
-  const toolCost=plan.breeds*(2*pp+gf);
+  const toolCost=(plan.powerItems||2*plan.breeds)*pp + (plan.genderFees||0);
   const powerLines=STATS.filter(s=>(plan.powerCounts||{})[s.key]).map(s=>{
     const cnt=plan.powerCounts[s.key];
     return `<div>${ITEM_NAME[s.key]}（${s.label}） ×${cnt}：${fmt(cnt*pp)} <span style="color:#667085">（单价 ${fmt(pp)}）</span></div>`;
@@ -880,7 +985,8 @@ function renderBuyPlan(){
   } else {
     const total=leafTotal+(plan.nature?plan.nature.cost:0)+toolCost;
     html+=`<div style="margin-top:8px">最省操作顺序：<b>${orderText}</b></div>
-      <div>孵蛋 <b>${plan.breeds}</b> 次 · 力量道具 <b>${plan.powerItems}</b> 个 · 性别指定费 <b>${fmt(plan.genderFees)}</b></div>
+      <div>孵蛋 <b>${plan.breeds}</b> 次 · 并行约 <b>${plan.batchRounds||'—'}</b> 批 · 力量道具 <b>${plan.powerItems}</b> 个 · 锁性别蛋 <b>${plan.genderFeeCount||0}</b> 个 · 性别指定费 <b>${fmt(plan.genderFees)}</b></div>
+      <div style="color:#667085">首批 ${batchSettings().randomFirst ? `最多 8 个中可随机 ${plan.batchFirstCount||0} 个（孵化后填实际性别）` : '也锁性别'}，其余批次锁性别；按当前并行设置估算。</div>
       <div class="buy-list">${powerLines.join('')}</div>
       <div>力量道具合计：<b>${totalPowerCount}</b> 个 × ${fmt(pp)} = <b>${fmt(totalPowerCount*pp)}</b>（六种力量道具同价）</div>
       ${document.getElementById('needNature').checked ? '<div style="color:#667085">另需不变之石：保性格链按每代 1 个估算；若已有高 V 目标性格素材可减少。</div>' : ''}
@@ -890,7 +996,7 @@ function renderBuyPlan(){
   html+='</div>';
   box.innerHTML=html;
 }
-function renderFlowSvg(tree, order, natureChain){
+function renderFlowSvg(tree, order, natureChain, batchInfo){
   const leaves=[];
   const collect=n=>{ if(n.children) n.children.forEach(collect); else leaves.push(n); };
   collect(tree);
@@ -927,11 +1033,21 @@ function renderFlowSvg(tree, order, natureChain){
     });
   };
   drawEdges(tree);
+  const randomNodes = new Set((batchInfo?.batches||[]).filter(b=>b.random).flatMap(b=>b.tasks.map(t=>t.node)));
+  const lockedNodes = new Set((batchInfo?.tasks||[]).filter(t=>!t.random).map(t=>t.node));
   const drawNodes = n=>{
     const x=xOf(n), y=n._y-nodeH/2;
     const label = `${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
-    const cls = n.prebuilt ? 'tree-node prebuilt' : (n.children?'tree-node':'tree-node leaf');
-    const sub = n.prebuilt ? '已有素材 · 顶替这一支' : (n.children ? (n===tree && hasNature ? '非性格 5V · 自己合成' : '自己合成') : '采购 / 已有 1V');
+    let cls = n.prebuilt ? 'tree-node prebuilt' : (n.children?'tree-node':'tree-node leaf');
+    if(!n.prebuilt && n.children){
+      if(randomNodes.has(n)) cls += ' batch-random';
+      else if(lockedNodes.has(n)) cls += ' batch-locked';
+    }
+    let sub = n.prebuilt ? '已有素材 · 顶替这一支' : (n.children ? (n===tree && hasNature ? '非性格 5V · 自己合成' : '自己合成') : '采购 / 已有 1V');
+    if(!n.prebuilt && n.children){
+      if(randomNodes.has(n)) sub = '首批随机性别 · 孵化后填写';
+      else if(lockedNodes.has(n)) sub = n===tree && hasNature ? '锁性别 · 非性格 5V' : '锁性别 · 自己合成';
+    }
     let out = `<g><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" class="${cls}"/><text class="tree-node-label" x="${x+nodeW/2}" y="${y+14}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nodeW/2}" y="${y+26}" text-anchor="middle">${sub}</text></g>`;
     if(n.children) out += drawNodes(n.children[0])+drawNodes(n.children[1]);
     return out;
@@ -1006,6 +1122,43 @@ function flowInvHtml(plan, targetMask, targetDex){
   else html += '<br>未填写可识别的目标宠物，暂未按蛋组筛选素材。';
   return html;
 }
+function renderFlowBatches(plan, order, batchInfo, bs){
+  const wrap = document.getElementById('flowBatches');
+  if(!wrap) return;
+  ensureFirstBatchGenders(batchInfo.firstTasks.length);
+  const gf = parseFloat(document.getElementById('priceGender').value)||0;
+  const firstRows = batchInfo.firstTasks.map((t,i)=>{
+    const label = `${t.node.level}V ${statNames(nodeStatsAt(order,t.node.level,t.node.i))}`;
+    const val = firstBatchGenders[i] || '';
+    return `<div class="batch-first-item random-first"><label>${label} #${i+1} · 随机</label><select data-first-idx="${i}"><option value="">孵化后选择性别</option><option value="公"${val==='公'?' selected':''}>公</option><option value="母"${val==='母'?' selected':''}>母</option></select></div>`;
+  }).join('');
+  const rows = batchInfo.batches.map((b,idx)=>{
+    const names = b.tasks.map(t=>`${t.node.level}V ${statNames(nodeStatsAt(order,t.node.level,t.node.i))}`);
+    const preview = names.slice(0,4).join('、') + (names.length>4?` 等 ${names.length} 个`:'');
+    return `<tr class="${b.random?'batch-row-random':'batch-row-locked'}"><td>第 ${idx+1} 批${b.random?' <span style="color:#15803d">随机</span>':' <span style="color:#6d28d9">锁定</span>'}</td><td>${b.tasks[0]?b.tasks[0].node.level:''}V</td><td>${b.tasks.length}</td><td>${b.random?'随机性别（免性别费）':`锁性别（${fmt(gf)} / 个）`}</td><td>${preview}</td></tr>`;
+  }).join('');
+  const filled = firstBatchGenders.slice(0,batchInfo.firstTasks.length);
+  const male = filled.filter(x=>x==='公').length, female = filled.filter(x=>x==='母').length, unknown = batchInfo.firstTasks.length-male-female;
+  const firstNodeSet = new Set(batchInfo.firstTasks.map(t=>t.node));
+  const genderByNode = new Map();
+  batchInfo.firstTasks.forEach((t,i)=>genderByNode.set(t.node, firstBatchGenders[i]||''));
+  const conflicts = [];
+  batchInfo.tasks.forEach(t=>{
+    const ch=(t.node.children||[]);
+    if(ch.length===2 && ch.every(c=>firstNodeSet.has(c))){
+      const a=genderByNode.get(ch[0]), b=genderByNode.get(ch[1]);
+      if(a && b && a===b) conflicts.push(`${t.node.level}V ${statNames(nodeStatsAt(order,t.node.level,t.node.i))}（两只都是${a}）`);
+    }
+  });
+  const conflictText = conflicts.length ? `<div class="batch-warn">配对提醒：${conflicts.join('；')} 需要一公一母，建议调整配对或补一只锁性别蛋。</div>` : '';
+  wrap.innerHTML = `<div class="batch-box"><h3>并行孵化排程（主 31 项树）</h3>
+    <div class="batch-summary">共 <b>${batchInfo.total}</b> 个蛋，依赖分 <b>${batchInfo.batches.length}</b> 批；最多同时孵 <b>${bs.parallel}</b> 个。${bs.randomFirst?`第一批 <b>${batchInfo.firstCount}</b> 个可随机性别（孵化后填实际性别），其余 <b>${batchInfo.lockedCount}</b> 个锁性别。`:`所有 <b>${batchInfo.total}</b> 个蛋锁性别。`}</div>
+    <div class="batch-legend"><span><span class="dot random"></span>随机性别（首批·绿色）</span><span><span class="dot locked"></span>锁性别（其余·紫色）</span><span><span class="dot" style="background:#f59e0b"></span>已有素材（橙色）</span></div>
+    ${batchInfo.batches.length?`<div class="table-wrap batch-table"><table class="price-table"><thead><tr><th>批次</th><th>层级</th><th>蛋数</th><th>性别策略</th><th>内容</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
+    ${batchInfo.firstTasks.length?`<div style="margin-top:8px"><b>第一批实际性别登记（孵化后填写）</b> <span style="color:#667085">公 ${male} / 母 ${female} / 未填 ${unknown}</span><div class="batch-first-list">${firstRows}</div>${conflictText}</div>`:''}
+    <div style="color:#667085;margin-top:6px">${bs.randomFirst?'首批随机性别不计性别指定费，录入实际性别后用于下一步配对；后续批次默认锁性别。':'当前关闭了首批随机性别，所有批次都按锁性别计费。'}${document.getElementById('needNature').checked?' 性格链另有额外步骤，尚未并入此主树批次数。':''}</div>
+  </div>`;
+}
 function renderFlow(){
   const stats = flowStats();
   const sub = document.getElementById('flowSub');
@@ -1013,12 +1166,14 @@ function renderFlow(){
   const inv = document.getElementById('flowInventory');
   const natureDiv = document.getElementById('flowNature');
   const natureNote = document.getElementById('flowNatureNote');
+  const batches = document.getElementById('flowBatches');
   if(!stats.length){
     sub.textContent = '先到“素材 / 造价计算”里勾选目标 31 项。';
     tree.innerHTML = '<div class="empty">未选择目标 31 项</div>';
     inv.innerHTML = '';
     natureDiv.innerHTML = '';
     natureNote.textContent = '先选择目标 31 项。';
+    if(batches) batches.innerHTML = '';
     return;
   }
   const targetMask = readStats('target-stat');
@@ -1026,6 +1181,7 @@ function renderFlow(){
   const plan = bestFlowPlan(stats, targetMask, targetDex);
   const order = plan.order;
   const k = order.length;
+  const bs = batchSettings();
   const totalLeaves = Math.pow(2,k-1);
   const fullBreeds = totalLeaves-1;
   const needNature = document.getElementById('needNature').checked;
@@ -1033,10 +1189,13 @@ function renderFlow(){
   const natureText = needNature ? ` + 性格（${targetNature || '未选择'}）` : '';
   const flowTitle = document.getElementById('flowTitle');
   if(flowTitle) flowTitle.textContent = needNature ? '孵蛋流程图 · 保目标性格（31 项 + 性格）' : '孵蛋流程图 · 不保性格（只保 31 项）';
+  const batchInfo = batchScheduleForTree(plan.tree, order, bs.parallel, bs.randomFirst);
   sub.innerHTML = `当前目标：<b>${k}V（${statNames(order)}）${natureText}</b> · 全部从 1V 自造需 <b>${totalLeaves}</b> 只 1V、孵蛋 <b>${fullBreeds}</b> 次` +
-    (plan.score ? ` · 已用你的素材顶替 <b>${plan.score}</b> 个 1V 叶、省 <b>${plan.tree.savedBreeds}</b> 次孵蛋（橙色节点）` : ' · 树里暂时没用上你的库存素材（橙色节点）');
+    (plan.score ? ` · 已用你的素材顶替 <b>${plan.score}</b> 个 1V 叶、省 <b>${plan.tree.savedBreeds}</b> 次孵蛋（橙色节点）` : ' · 树里暂时没用上你的库存素材（橙色节点）') +
+    ` · 当前树 ${batchInfo.total} 个蛋，按 ${bs.parallel} 蛋并行约 <b>${batchInfo.batches.length}</b> 批`;
+  renderFlowBatches(plan, order, batchInfo, bs);
   const natureEx = targetNature ? mats.find(m=>m.nature===targetNature && isCompatibleMaterial(m,targetDex)) : null;
-  tree.innerHTML = renderFlowSvg(plan.tree, order, needNature && targetNature ? {target:targetNature, existing:natureEx} : null);
+  tree.innerHTML = renderFlowSvg(plan.tree, order, needNature && targetNature ? {target:targetNature, existing:natureEx} : null, batchInfo);
   inv.innerHTML = flowInvHtml(plan, targetMask, targetDex);
   if(!needNature){
     natureNote.textContent = '上方未勾“目标要性格”。勾选并选择目标性格后，这里显示带不变之石的保性格链。';
@@ -1085,6 +1244,11 @@ function init(){
   document.getElementById('targetNature').value = savedTarget.targetNature || '';
   document.getElementById('targetNature').disabled = !savedTarget.needNature;
   document.getElementById('needHA').checked = !!savedTarget.needHA;
+  const savedBatch = loadBatchSettings();
+  const pe = document.getElementById('parallelEggs');
+  const fr = document.getElementById('firstBatchRandom');
+  if(pe) pe.value = Math.max(1, Math.min(8, parseInt(savedBatch.parallel,10)||8));
+  if(fr) fr.checked = savedBatch.randomFirst !== false;
   document.getElementById('needNature').addEventListener('change', e=>{
     document.getElementById('targetNature').disabled=!e.target.checked;
     saveTarget(); renderFlow();
@@ -1100,6 +1264,18 @@ function init(){
   document.getElementById('cancelEdit').addEventListener('click', resetMatForm);
   document.getElementById('calcBtn').addEventListener('click', calc);
   ['pricePower','priceGender','priceNature'].forEach(id=>document.getElementById(id).addEventListener('input', renderPrice));
+  if(pe) pe.addEventListener('input', ()=>{ saveBatchSettings(); renderPrice(); renderFlow(); });
+  if(fr) fr.addEventListener('change', ()=>{ saveBatchSettings(); renderPrice(); renderFlow(); });
+  const batchBox = document.getElementById('flowBatches');
+  if(batchBox) batchBox.addEventListener('change', e=>{
+    const sel = e.target.closest && e.target.closest('select[data-first-idx]');
+    if(!sel) return;
+    const idx = Number(sel.dataset.firstIdx);
+    ensureFirstBatchGenders(idx+1);
+    firstBatchGenders[idx] = sel.value;
+    saveFirstBatchGenders();
+    renderFlow();
+  });
   document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click', ()=>switchTab(btn.dataset.tab)));
   updateTargetInfo(); updateMatInfo(); updateDexInfo(''); renderMats(); renderPrice(); renderFlow();
 }
