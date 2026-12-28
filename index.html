@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PokeMMO 孵蛋素材 & 造价计算器</title>
+<style>
+  :root{--bg:#f5f7fb;--card:#fff;--text:#172033;--muted:#667085;--line:#e4e9f2;--primary:#2563eb;--green:#15803d;--greenbg:#ecfdf3;--amber:#b45309;--amberbg:#fffbeb;--red:#b42318;--redbg:#fef3f2;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI","Microsoft YaHei","PingFang SC",Arial,sans-serif;background:linear-gradient(135deg,#eef4ff 0%,#f8fafc 45%,#f2f7ff 100%);color:var(--text);min-height:100vh}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+  h1{margin:0;font-size:26px;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:13px;margin-top:5px;line-height:1.6}
+  .pill{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 11px;color:#475467;font-size:12px}
+  .layout{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:16px;align-items:start}
+  #panel-flow{grid-template-columns:1fr}
+  .col{display:grid;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(25,45,90,.07);padding:18px}
+  .card h2{margin:0 0 12px;font-size:16px}
+  .card .section-sub{font-size:12px;color:var(--muted);margin:-4px 0 12px;line-height:1.6}
+  label{display:block;font-size:12px;color:#475467;font-weight:650;margin-bottom:5px}
+  input[type=text],input[type=number],select{width:100%;padding:9px 10px;border:1px solid #d7deea;border-radius:9px;background:#fff;color:var(--text);font-size:13px;outline:none}
+  input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  input:disabled,select:disabled{background:#f2f4f7;color:#98a2b3}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .stat-price-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+  .stat-price-row{background:#fbfcfe;border:1px solid #e4e9f2;border-radius:10px;padding:8px}
+  .stat-price-row .sp-name{font-size:12px;font-weight:700;color:#172033;margin-bottom:5px}
+  .stat-price-row .sp-inputs{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .stat-price-row label{font-size:10px;color:#667085;margin:0 0 2px;display:block}
+  .stat-price-row input{height:30px;padding:4px 6px;font-size:12px}
+  .buy-plan{margin-top:12px;border:1px solid #e4e9f2;border-radius:12px;padding:11px;background:#fbfcfe;font-size:12px;color:#344054;line-height:1.7}
+  .buy-plan h3{font-size:13px;font-weight:750;color:#172033;margin:0 0 7px}
+  .buy-plan .buy-total{font-size:14px;font-weight:800;color:#1249d8}
+  .buy-plan .buy-list{margin-top:6px}
+  .row-gap{margin-top:12px}
+  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .stat-check{display:flex;align-items:center;gap:7px;margin:0;padding:9px 10px;border:1px solid #e4e9f2;border-radius:10px;background:#fbfcfe;font-size:13px;font-weight:600;cursor:pointer;user-select:none}
+  .stat-check input{width:auto;margin:0}
+  .stat-check:has(input:checked){border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}
+  .check-line{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px;cursor:pointer}
+  .check-line input{width:auto;margin:0}
+  .info{font-size:12px;color:#667085;line-height:1.55;margin-top:5px;min-height:18px}
+  .info strong{color:#1d4ed8}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;background:var(--primary);color:#fff;padding:10px 14px;font-size:13px;font-weight:650;cursor:pointer}
+  .btn:hover{background:#1d4ed8}
+  .btn.ghost{background:#fff;color:#475467;border:1px solid #d7deea}
+  .btn.ghost:hover{background:#f8fafc}
+  .btn.mini{padding:5px 8px;font-size:12px}
+  .actions{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  .table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:9px 10px;border-bottom:1px solid #edf1f7;text-align:left;vertical-align:top}
+  th{background:#f8fafc;color:#475467;font-weight:700;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  .empty{padding:18px;text-align:center;color:#98a2b3;font-size:13px}
+  .mat-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}
+  .mat-item{display:flex;flex-direction:column;gap:7px;border:1px solid #e4e9f2;border-radius:12px;padding:10px;background:#fbfcfe;min-width:0}
+  .mat-head{display:flex;align-items:center;gap:8px;min-width:0}
+  .mat-sprite{width:52px;height:52px;object-fit:contain;flex:0 0 52px;background:#fff;border:1px solid #edf1f7;border-radius:9px}
+  .mat-sprite-fallback{display:flex;align-items:center;justify-content:center;color:#98a2b3;font-weight:700;font-size:20px}
+  .mat-title{min-width:0}
+  .mat-name{font-size:13px;font-weight:750;color:#172033;line-height:1.35;overflow-wrap:anywhere}
+  .gender-tag{display:inline-block;font-size:11px;color:#344054;background:#eef2f6;border-radius:999px;padding:1px 6px;margin-left:2px}
+  .mat-egg{font-size:10.5px;color:#667085;margin-top:2px;font-weight:500;line-height:1.4}
+  .mat-detail{font-size:11px;color:#475467;line-height:1.65;display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+  .mat-detail .tag{margin-right:0}
+  .mat-count{font-weight:700;color:#172033}
+  .mat-actions{display:flex;gap:5px;margin-top:auto;padding-top:2px}
+  .mat-actions .btn.mini{padding:5px 8px;font-size:11px}
+  .mat-edit{border-color:#f59e0b;color:#b45309}
+  .tag{display:inline-block;padding:2px 6px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:11px;margin-right:4px}
+  .tag.ha{background:#ecfdf3;color:#15803d}
+  .tag.nature{background:#fff7ed;color:#b45309}
+  .tag.nature-only{background:#eef2ff;color:#4338ca}
+  .tag.egg{background:#f4f3ff;color:#6941c6}
+  .result{border:1px solid #e4e9f2;border-radius:11px;padding:14px;margin-top:12px;line-height:1.65;font-size:13px}
+  .result.ok{border-color:#a6e3c1;background:var(--greenbg)}
+  .result.warn{border-color:#fedf89;background:var(--amberbg)}
+  .result.bad{border-color:#fecdca;background:var(--redbg)}
+  .result h3{margin:0 0 7px;font-size:14px}
+  .big{font-size:25px;font-weight:800;letter-spacing:.2px}
+  .big small{font-size:12px;font-weight:600;color:#667085;margin-left:5px}
+  .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .metric{border:1px solid rgba(23,32,51,.08);background:rgba(255,255,255,.55);border-radius:9px;padding:8px 10px}
+  .metric .k{font-size:11px;color:#667085}
+  .metric .v{font-size:18px;font-weight:800;margin-top:2px}
+  .note{font-size:12px;color:#475467;line-height:1.65;margin-top:10px}
+  .price-table td,.price-table th{text-align:right;white-space:nowrap}
+  .price-table td:first-child,.price-table th:first-child{text-align:left}
+  .dex-results{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{border:1px solid #d7deea;background:#fff;border-radius:999px;padding:5px 9px;font-size:12px;cursor:pointer;color:#344054}
+  .chip:hover{border-color:var(--primary);color:var(--primary)}
+  .footer-note{margin-top:14px;color:#667085;font-size:12px;line-height:1.7}
+  .tabs{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+  .tab{border:1px solid #d7deea;background:#fff;border-radius:999px;padding:10px 17px;font-size:13px;font-weight:750;color:#475467;cursor:pointer}
+  .tab:hover{border-color:#93c5fd;color:#1d4ed8}
+  .tab.active{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.22)}
+  .panel-hidden{display:none!important}
+  .flow-tree{display:grid;gap:12px}
+  .tree-scroll{overflow:auto;border:1px solid #e4e9f2;border-radius:10px;background:#fbfcfe;padding:8px}
+  .tree-svg{display:block;font-family:inherit}
+  .tree-edge{stroke:#93c5fd;stroke-width:1.6;fill:none}
+  .tree-edge-label{font-size:9px;fill:#6941c6;paint-order:stroke;stroke:#fbfcfe;stroke-width:2.5px;stroke-linejoin:round}
+  .tree-node{fill:#ffffff;stroke:#93c5fd;stroke-width:1.2}
+  .tree-node.leaf{fill:#f8fafc;stroke:#cbd5e1}
+  .tree-node.prebuilt{fill:#fff7ed;stroke:#f59e0b;stroke-width:1.8}
+  .tree-node.nature{fill:#fff8e1;stroke:#d99a00}
+  .tree-node.final{fill:#eff6ff;stroke:#1677ff;stroke-width:2}
+  .tree-node-label{font-size:9.5px;fill:#172033;font-weight:700}
+  .tree-node-sub{font-size:8.5px;fill:#667085}
+  .flow-inv{margin-top:10px;font-size:12px;color:#475467;line-height:1.7}
+  .tree-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:#667085;margin:6px 0 8px}
+  .legend-dot{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid #93c5fd;background:#fff}
+  .legend-dot.pre{background:#fff7ed;border-color:#f59e0b}
+  .flow-level{border-left:4px solid #bfdbfe;padding-left:12px}
+  .flow-level h3{margin:0 0 8px;font-size:13px;color:#1d4ed8}
+  .flow-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px}
+  .flow-card{border:1px solid #e4e9f2;border-radius:11px;background:#fbfcfe;padding:10px}
+  .flow-node{font-size:13px;font-weight:750;color:#172033;line-height:1.45}
+  .flow-count{float:right;margin-left:8px;padding:1px 7px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:700}
+  .flow-meta{font-size:12px;color:#475467;line-height:1.65;margin-top:6px}
+  .flow-meta b{color:#344054}
+  .item-badge{display:inline-block;padding:2px 6px;border-radius:6px;background:#f4f3ff;color:#6941c6;font-size:11px;margin:2px 4px 0 0}
+  .flow-arrow{font-size:12px;color:#2563eb;font-weight:700;margin-top:5px}
+  .flow-callout{border:1px solid #fedf89;background:#fffbeb;border-radius:10px;padding:10px 12px;font-size:12px;color:#7a2e0e;line-height:1.65;margin-bottom:12px}
+  .flow-chain{display:grid;gap:8px}
+  .flow-step{border:1px solid #e4e9f2;border-radius:10px;background:#fff;padding:10px 12px;font-size:12.5px;line-height:1.65}
+  .flow-step .num{display:inline-block;width:22px;height:22px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-weight:800;text-align:center;line-height:22px;margin-right:5px}
+  .flow-step .res{font-weight:750;color:#172033}
+  .flow-step .items{color:#475467}
+  @media(max-width:800px){.layout{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.metrics{grid-template-columns:1fr;gap:6px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>PokeMMO 孵蛋素材 &amp; 造价计算器</h1>
+      <div class="sub">图鉴查蛋组 · 素材逐只录入 · 自动算缺多少 · 输入 1V 参考价算各阶公母造价</div>
+    </div>
+    <div class="pill">数据只保存在本浏览器本地</div>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="功能切换">
+    <button type="button" class="tab active" id="tabCalc" data-tab="calc">素材 / 造价计算</button>
+    <button type="button" class="tab" id="tabFlow" data-tab="flow">孵蛋流程（道具树状图）</button>
+  </div>
+
+  <div class="layout" id="panel-calc">
+    <div class="col">
+      <section class="card">
+        <h2>1. 目标宠物</h2>
+        <div class="grid2">
+          <div>
+            <label for="targetName">目标宠物（中文/英文名，图鉴可查蛋组）</label>
+            <input type="text" id="targetName" list="dexList" placeholder="如：火神蛾 / Volcarona">
+            <div class="info" id="targetInfo"></div>
+          </div>
+          <div>
+            <label>目标需要的 31 项</label>
+            <div class="stats" id="targetStats"></div>
+            <div class="info" id="targetStatsInfo"></div>
+          </div>
+        </div>
+        <div class="grid2 row-gap">
+          <div>
+            <label class="check-line"><input type="checkbox" id="needNature"> 目标要性格</label>
+            <select id="targetNature" disabled></select>
+          </div>
+          <div>
+            <label class="check-line"><input type="checkbox" id="needHA"> 目标要隐藏特性</label>
+              <div class="info">隐藏特性不会凭空出现；不同宠物（非同种/同进化链）的梦特不能遗传，素材里至少要有一只目标同种或同进化链的 HA 亲本。</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. 录入素材（录入后保留在下方）</h2>
+        <div class="section-sub">输入一只素材宠物，勾选它有的 31 项、性格、隐藏特性和数量。</div>
+        <div class="grid2">
+          <div>
+            <label for="matName">素材宠物名</label>
+            <input type="text" id="matName" list="dexList" placeholder="输入宠物名，例如：火神蛾 / 百变怪">
+            <div class="info" id="matInfo"></div>
+          </div>
+          <div>
+            <label for="matCount">数量</label>
+            <input type="number" id="matCount" min="1" max="999" value="1">
+          </div>
+        </div>
+        <div class="row-gap">
+          <label>这只素材有哪些 31 项（只勾选存在的）</label>
+          <div class="stats" id="matStats"></div>
+        </div>
+        <div class="grid2 row-gap">
+          <div>
+            <label for="matNature">性格</label>
+            <select id="matNature"></select>
+          </div>
+          <div>
+            <label for="matGender">性别</label>
+            <select id="matGender">
+              <option value="">未指定 / 任意</option>
+              <option value="公">公</option>
+              <option value="母">母</option>
+            </select>
+          </div>
+        </div>
+        <div class="row-gap">
+          <label class="check-line"><input type="checkbox" id="matHA"> 隐藏特性</label>
+          <label class="check-line"><input type="checkbox" id="matNatureOnly"> 仅做性格手（不参与个体值/权重计算）</label>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" id="addMat">加入素材列表</button>
+          <button type="button" class="btn ghost mini" id="cancelEdit" style="display:none">取消编辑</button>
+          <span class="info" id="matHint"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>3. 我的素材列表（自动保存在本机）</h2>
+        <div class="actions" style="margin:0 0 12px">
+          <span class="info" id="matSummary" style="margin:0"></span>
+          <button type="button" class="btn ghost mini" id="clearMats">清空全部素材</button>
+        </div>
+        <div id="matList" class="mat-list"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card">
+        <h2>4. 计算结果</h2>
+        <button type="button" class="btn" id="calcBtn">计算现有素材 / 还差多少</button>
+        <div id="result" class="result"><div class="note">先录入素材，再点“计算现有素材 / 还差多少”。</div></div>
+      </section>
+
+      <section class="card">
+        <h2>5. 参考价：自动算孵蛋造价</h2>
+        <div class="section-sub">输入各单项 1V 的公/母参考价，自动计算 1V～6V 的自造成本和最省购买方案。</div>
+        <div class="grid2">
+<div><label for="pricePower">力量道具单价（6种统一） / 个</label><input type="number" id="pricePower" min="0" step="0.01" value="10000"></div>
+          <div><label for="priceGender">性别指定费 / 个中间蛋</label><input type="number" id="priceGender" min="0" step="0.01" value="5000"></div>
+          <div><label for="priceNature">目标性格手参考价 / 只（0V/任意）</label><input type="number" id="priceNature" min="0" step="0.01" placeholder="例如 20000"></div>
+        </div>
+        <div class="section-sub" style="margin-top:12px">不同单项 1V 可按行情分开填；不填则该单项使用上面的通用公/母参考价。用于计算“怎么买最便宜”。</div>
+        <div id="statPrices" class="stat-price-grid"></div>
+        <div id="priceResult"><div class="note">填好 1V 公/母参考价后，这里会自动出表。</div></div>
+        <div id="buyPlan"></div>
+      </section>
+
+      <section class="card">
+        <h2>6. 宝可梦图鉴 · 查蛋组</h2>
+        <input type="text" id="dexSearch" list="dexList" placeholder="输入宠物名查蛋组">
+        <div class="info" id="dexInfo"></div>
+        <div class="note">图鉴收录第 1～649 号（PokeMMO 现世代范围）。蛋组说明：同一蛋组即可配对，父方可以是不同种类，子代随母方（用百变怪时随非百变怪方）。</div>
+      </section>
+    </div>
+  </div>
+
+  <div class="layout panel-hidden" id="panel-flow">
+    <div class="col">
+      <section class="card">
+        <h2 id="flowTitle">孵蛋流程图 · 不保性格（只保 31 项）</h2>
+        <div class="section-sub" id="flowSub"></div>
+        <div class="tree-legend"><span><i class="legend-dot pre"></i>橙色 = 你素材列表里已有、已直接顶替这一支</span><span><i class="legend-dot"></i>蓝色 = 需要自己合成</span><span>边上紫字 = 这一方亲本要锁的 31 项（对应力量道具）</span></div>
+        <div id="flowTree" class="flow-tree"></div>
+        <div id="flowInventory" class="flow-inv"></div>
+      </section>
+    </div>
+    <div class="col">
+      <section class="card">
+        <h2>保目标性格 · 不变之石链</h2>
+        <div class="flow-callout" id="flowNatureNote"></div>
+        <div id="flowNature" class="flow-tree"></div>
+      </section>
+      <section class="card">
+        <h2>力量道具对照</h2>
+        <div class="table-wrap"><table><thead><tr><th>31 项</th><th>道具</th></tr></thead><tbody>
+          <tr><td>HP</td><td>力量负重</td></tr>
+          <tr><td>攻击</td><td>力量护腕</td></tr>
+          <tr><td>防御</td><td>力量腰带</td></tr>
+          <tr><td>特攻</td><td>力量镜片</td></tr>
+          <tr><td>特防</td><td>力量头带</td></tr>
+          <tr><td>速度</td><td>力量脚环</td></tr>
+          <tr><td>性格</td><td>不变之石（带在要传性格的一方）</td></tr>
+        </tbody></table></div>
+        <div class="note">不变之石和力量道具不能同时带在同一只宠身上；带不变之石的一方不能再锁自身 IV，所以这一代要靠另一方带力量道具来锁新项。</div>
+      </section>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    <b>计算口径：</b>目标 k 项 31，不算性格时需要权重 2^(k-1)；算性格时需要 2^k-1（另需目标性格底子），带目标性格的素材按 2^v-1 折算，其余按 2^v-1（v=有效 31 项数）折算。多出的属性不计入目标权重。HA 不增加 V 权重，但必须至少有一只可遗传的 HA 亲本。实际配种前请确认蛋组、性别和母方。
+  </div>
+</div>
+<datalist id="dexList"></datalist>
+
+<script>
+window.POKEDEX = [{"id":1,"zh":"妙蛙种子","en":"Bulbasaur","zhHant":"妙蛙種子","egg":["monster","plant"],"fam":1},{"id":2,"zh":"妙蛙草","en":"Ivysaur","zhHant":"妙蛙草","egg":["monster","plant"],"fam":1},{"id":3,"zh":"妙蛙花","en":"Venusaur","zhHant":"妙蛙花","egg":["monster","plant"],"fam":1},{"id":4,"zh":"小火龙","en":"Charmander","zhHant":"小火龍","egg":["monster","dragon"],"fam":2},{"id":5,"zh":"火恐龙","en":"Charmeleon","zhHant":"火恐龍","egg":["monster","dragon"],"fam":2},{"id":6,"zh":"喷火龙","en":"Charizard","zhHant":"噴火龍","egg":["monster","dragon"],"fam":2},{"id":7,"zh":"杰尼龟","en":"Squirtle","zhHant":"傑尼龜","egg":["monster","water1"],"fam":3},{"id":8,"zh":"卡咪龟","en":"Wartortle","zhHant":"卡咪龜","egg":["monster","water1"],"fam":3},{"id":9,"zh":"水箭龟","en":"Blastoise","zhHant":"水箭龜","egg":["monster","water1"],"fam":3},{"id":10,"zh":"绿毛虫","en":"Caterpie","zhHant":"綠毛蟲","egg":["bug"],"fam":4},{"id":11,"zh":"铁甲蛹","en":"Metapod","zhHant":"鐵甲蛹","egg":["bug"],"fam":4},{"id":12,"zh":"巴大蝶","en":"Butterfree","zhHant":"巴大蝶","egg":["bug"],"fam":4},{"id":13,"zh":"独角虫","en":"Weedle","zhHant":"獨角蟲","egg":["bug"],"fam":5},{"id":14,"zh":"铁壳蛹","en":"Kakuna","zhHant":"鐵殼蛹","egg":["bug"],"fam":5},{"id":15,"zh":"大针蜂","en":"Beedrill","zhHant":"大針蜂","egg":["bug"],"fam":5},{"id":16,"zh":"波波","en":"Pidgey","zhHant":"波波","egg":["flying"],"fam":6},{"id":17,"zh":"比比鸟","en":"Pidgeotto","zhHant":"比比鳥","egg":["flying"],"fam":6},{"id":18,"zh":"大比鸟","en":"Pidgeot","zhHant":"大比鳥","egg":["flying"],"fam":6},{"id":19,"zh":"小拉达","en":"Rattata","zhHant":"小拉達","egg":["ground"],"fam":7},{"id":20,"zh":"拉达","en":"Raticate","zhHant":"拉達","egg":["ground"],"fam":7},{"id":21,"zh":"烈雀","en":"Spearow","zhHant":"烈雀","egg":["flying"],"fam":8},{"id":22,"zh":"大嘴雀","en":"Fearow","zhHant":"大嘴雀","egg":["flying"],"fam":8},{"id":23,"zh":"阿柏蛇","en":"Ekans","zhHant":"阿柏蛇","egg":["ground","dragon"],"fam":9},{"id":24,"zh":"阿柏怪","en":"Arbok","zhHant":"阿柏怪","egg":["ground","dragon"],"fam":9},{"id":25,"zh":"皮卡丘","en":"Pikachu","zhHant":"皮卡丘","egg":["ground","fairy"],"fam":10},{"id":26,"zh":"雷丘","en":"Raichu","zhHant":"雷丘","egg":["ground","fairy"],"fam":10},{"id":27,"zh":"穿山鼠","en":"Sandshrew","zhHant":"穿山鼠","egg":["ground"],"fam":11},{"id":28,"zh":"穿山王","en":"Sandslash","zhHant":"穿山王","egg":["ground"],"fam":11},{"id":29,"zh":"尼多兰","en":"Nidoran♀","zhHant":"尼多蘭","egg":["monster","ground"],"fam":12},{"id":30,"zh":"尼多娜","en":"Nidorina","zhHant":"尼多娜","egg":["no-eggs"],"fam":12},{"id":31,"zh":"尼多后","en":"Nidoqueen","zhHant":"尼多后","egg":["no-eggs"],"fam":12},{"id":32,"zh":"尼多朗","en":"Nidoran♂","zhHant":"尼多朗","egg":["monster","ground"],"fam":13},{"id":33,"zh":"尼多力诺","en":"Nidorino","zhHant":"尼多力諾","egg":["monster","ground"],"fam":13},{"id":34,"zh":"尼多王","en":"Nidoking","zhHant":"尼多王","egg":["monster","ground"],"fam":13},{"id":35,"zh":"皮皮","en":"Clefairy","zhHant":"皮皮","egg":["fairy"],"fam":14},{"id":36,"zh":"皮可西","en":"Clefable","zhHant":"皮可西","egg":["fairy"],"fam":14},{"id":37,"zh":"六尾","en":"Vulpix","zhHant":"六尾","egg":["ground"],"fam":15},{"id":38,"zh":"九尾","en":"Ninetales","zhHant":"九尾","egg":["ground"],"fam":15},{"id":39,"zh":"胖丁","en":"Jigglypuff","zhHant":"胖丁","egg":["fairy"],"fam":16},{"id":40,"zh":"胖可丁","en":"Wigglytuff","zhHant":"胖可丁","egg":["fairy"],"fam":16},{"id":41,"zh":"超音蝠","en":"Zubat","zhHant":"超音蝠","egg":["flying"],"fam":17},{"id":42,"zh":"大嘴蝠","en":"Golbat","zhHant":"大嘴蝠","egg":["flying"],"fam":17},{"id":43,"zh":"走路草","en":"Oddish","zhHant":"走路草","egg":["plant"],"fam":18},{"id":44,"zh":"臭臭花","en":"Gloom","zhHant":"臭臭花","egg":["plant"],"fam":18},{"id":45,"zh":"霸王花","en":"Vileplume","zhHant":"霸王花","egg":["plant"],"fam":18},{"id":46,"zh":"派拉斯","en":"Paras","zhHant":"派拉斯","egg":["bug","plant"],"fam":19},{"id":47,"zh":"派拉斯特","en":"Parasect","zhHant":"派拉斯特","egg":["bug","plant"],"fam":19},{"id":48,"zh":"毛球","en":"Venonat","zhHant":"毛球","egg":["bug"],"fam":20},{"id":49,"zh":"摩鲁蛾","en":"Venomoth","zhHant":"摩魯蛾","egg":["bug"],"fam":20},{"id":50,"zh":"地鼠","en":"Diglett","zhHant":"地鼠","egg":["ground"],"fam":21},{"id":51,"zh":"三地鼠","en":"Dugtrio","zhHant":"三地鼠","egg":["ground"],"fam":21},{"id":52,"zh":"喵喵","en":"Meowth","zhHant":"喵喵","egg":["ground"],"fam":22},{"id":53,"zh":"猫老大","en":"Persian","zhHant":"貓老大","egg":["ground"],"fam":22},{"id":54,"zh":"可达鸭","en":"Psyduck","zhHant":"可達鴨","egg":["water1","ground"],"fam":23},{"id":55,"zh":"哥达鸭","en":"Golduck","zhHant":"哥達鴨","egg":["water1","ground"],"fam":23},{"id":56,"zh":"猴怪","en":"Mankey","zhHant":"猴怪","egg":["ground"],"fam":24},{"id":57,"zh":"火暴猴","en":"Primeape","zhHant":"火爆猴","egg":["ground"],"fam":24},{"id":58,"zh":"卡蒂狗","en":"Growlithe","zhHant":"卡蒂狗","egg":["ground"],"fam":25},{"id":59,"zh":"风速狗","en":"Arcanine","zhHant":"風速狗","egg":["ground"],"fam":25},{"id":60,"zh":"蚊香蝌蚪","en":"Poliwag","zhHant":"蚊香蝌蚪","egg":["water1"],"fam":26},{"id":61,"zh":"蚊香君","en":"Poliwhirl","zhHant":"蚊香君","egg":["water1"],"fam":26},{"id":62,"zh":"蚊香泳士","en":"Poliwrath","zhHant":"蚊香泳士","egg":["water1"],"fam":26},{"id":63,"zh":"凯西","en":"Abra","zhHant":"凱西","egg":["humanshape"],"fam":27},{"id":64,"zh":"勇基拉","en":"Kadabra","zhHant":"勇基拉","egg":["humanshape"],"fam":27},{"id":65,"zh":"胡地","en":"Alakazam","zhHant":"胡地","egg":["humanshape"],"fam":27},{"id":66,"zh":"腕力","en":"Machop","zhHant":"腕力","egg":["humanshape"],"fam":28},{"id":67,"zh":"豪力","en":"Machoke","zhHant":"豪力","egg":["humanshape"],"fam":28},{"id":68,"zh":"怪力","en":"Machamp","zhHant":"怪力","egg":["humanshape"],"fam":28},{"id":69,"zh":"喇叭芽","en":"Bellsprout","zhHant":"喇叭芽","egg":["plant"],"fam":29},{"id":70,"zh":"口呆花","en":"Weepinbell","zhHant":"口呆花","egg":["plant"],"fam":29},{"id":71,"zh":"大食花","en":"Victreebel","zhHant":"大食花","egg":["plant"],"fam":29},{"id":72,"zh":"玛瑙水母","en":"Tentacool","zhHant":"瑪瑙水母","egg":["water3"],"fam":30},{"id":73,"zh":"毒刺水母","en":"Tentacruel","zhHant":"毒刺水母","egg":["water3"],"fam":30},{"id":74,"zh":"小拳石","en":"Geodude","zhHant":"小拳石","egg":["mineral"],"fam":31},{"id":75,"zh":"隆隆石","en":"Graveler","zhHant":"隆隆石","egg":["mineral"],"fam":31},{"id":76,"zh":"隆隆岩","en":"Golem","zhHant":"隆隆岩","egg":["mineral"],"fam":31},{"id":77,"zh":"小火马","en":"Ponyta","zhHant":"小火馬","egg":["ground"],"fam":32},{"id":78,"zh":"烈焰马","en":"Rapidash","zhHant":"烈焰馬","egg":["ground"],"fam":32},{"id":79,"zh":"呆呆兽","en":"Slowpoke","zhHant":"呆呆獸","egg":["monster","water1"],"fam":33},{"id":80,"zh":"呆壳兽","en":"Slowbro","zhHant":"呆殼獸","egg":["monster","water1"],"fam":33},{"id":81,"zh":"小磁怪","en":"Magnemite","zhHant":"小磁怪","egg":["mineral"],"fam":34},{"id":82,"zh":"三合一磁怪","en":"Magneton","zhHant":"三合一磁怪","egg":["mineral"],"fam":34},{"id":83,"zh":"大葱鸭","en":"Farfetch’d","zhHant":"大蔥鴨","egg":["flying","ground"],"fam":35},{"id":84,"zh":"嘟嘟","en":"Doduo","zhHant":"嘟嘟","egg":["flying"],"fam":36},{"id":85,"zh":"嘟嘟利","en":"Dodrio","zhHant":"嘟嘟利","egg":["flying"],"fam":36},{"id":86,"zh":"小海狮","en":"Seel","zhHant":"小海獅","egg":["water1","ground"],"fam":37},{"id":87,"zh":"白海狮","en":"Dewgong","zhHant":"白海獅","egg":["water1","ground"],"fam":37},{"id":88,"zh":"臭泥","en":"Grimer","zhHant":"臭泥","egg":["indeterminate"],"fam":38},{"id":89,"zh":"臭臭泥","en":"Muk","zhHant":"臭臭泥","egg":["indeterminate"],"fam":38},{"id":90,"zh":"大舌贝","en":"Shellder","zhHant":"大舌貝","egg":["water3"],"fam":39},{"id":91,"zh":"刺甲贝","en":"Cloyster","zhHant":"刺甲貝","egg":["water3"],"fam":39},{"id":92,"zh":"鬼斯","en":"Gastly","zhHant":"鬼斯","egg":["indeterminate"],"fam":40},{"id":93,"zh":"鬼斯通","en":"Haunter","zhHant":"鬼斯通","egg":["indeterminate"],"fam":40},{"id":94,"zh":"耿鬼","en":"Gengar","zhHant":"耿鬼","egg":["indeterminate"],"fam":40},{"id":95,"zh":"大岩蛇","en":"Onix","zhHant":"大岩蛇","egg":["mineral"],"fam":41},{"id":96,"zh":"催眠貘","en":"Drowzee","zhHant":"催眠貘","egg":["humanshape"],"fam":42},{"id":97,"zh":"引梦貘人","en":"Hypno","zhHant":"引夢貘人","egg":["humanshape"],"fam":42},{"id":98,"zh":"大钳蟹","en":"Krabby","zhHant":"大鉗蟹","egg":["water3"],"fam":43},{"id":99,"zh":"巨钳蟹","en":"Kingler","zhHant":"巨鉗蟹","egg":["water3"],"fam":43},{"id":100,"zh":"霹雳电球","en":"Voltorb","zhHant":"霹靂電球","egg":["mineral"],"fam":44},{"id":101,"zh":"顽皮雷弹","en":"Electrode","zhHant":"頑皮雷彈","egg":["mineral"],"fam":44},{"id":102,"zh":"蛋蛋","en":"Exeggcute","zhHant":"蛋蛋","egg":["plant"],"fam":45},{"id":103,"zh":"椰蛋树","en":"Exeggutor","zhHant":"椰蛋樹","egg":["plant"],"fam":45},{"id":104,"zh":"卡拉卡拉","en":"Cubone","zhHant":"卡拉卡拉","egg":["monster"],"fam":46},{"id":105,"zh":"嘎啦嘎啦","en":"Marowak","zhHant":"嘎啦嘎啦","egg":["monster"],"fam":46},{"id":106,"zh":"飞腿郎","en":"Hitmonlee","zhHant":"飛腿郎","egg":["humanshape"],"fam":47},{"id":107,"zh":"快拳郎","en":"Hitmonchan","zhHant":"快拳郎","egg":["humanshape"],"fam":47},{"id":108,"zh":"大舌头","en":"Lickitung","zhHant":"大舌頭","egg":["monster"],"fam":48},{"id":109,"zh":"瓦斯弹","en":"Koffing","zhHant":"瓦斯彈","egg":["indeterminate"],"fam":49},{"id":110,"zh":"双弹瓦斯","en":"Weezing","zhHant":"雙彈瓦斯","egg":["indeterminate"],"fam":49},{"id":111,"zh":"独角犀牛","en":"Rhyhorn","zhHant":"獨角犀牛","egg":["monster","ground"],"fam":50},{"id":112,"zh":"钻角犀兽","en":"Rhydon","zhHant":"鑽角犀獸","egg":["monster","ground"],"fam":50},{"id":113,"zh":"吉利蛋","en":"Chansey","zhHant":"吉利蛋","egg":["fairy"],"fam":51},{"id":114,"zh":"蔓藤怪","en":"Tangela","zhHant":"蔓藤怪","egg":["plant"],"fam":52},{"id":115,"zh":"袋兽","en":"Kangaskhan","zhHant":"袋獸","egg":["monster"],"fam":53},{"id":116,"zh":"墨海马","en":"Horsea","zhHant":"墨海馬","egg":["water1","dragon"],"fam":54},{"id":117,"zh":"海刺龙","en":"Seadra","zhHant":"海刺龍","egg":["water1","dragon"],"fam":54},{"id":118,"zh":"角金鱼","en":"Goldeen","zhHant":"角金魚","egg":["water2"],"fam":55},{"id":119,"zh":"金鱼王","en":"Seaking","zhHant":"金魚王","egg":["water2"],"fam":55},{"id":120,"zh":"海星星","en":"Staryu","zhHant":"海星星","egg":["water3"],"fam":56},{"id":121,"zh":"宝石海星","en":"Starmie","zhHant":"寶石海星","egg":["water3"],"fam":56},{"id":122,"zh":"魔墙人偶","en":"Mr. Mime","zhHant":"魔牆人偶","egg":["humanshape"],"fam":57},{"id":123,"zh":"飞天螳螂","en":"Scyther","zhHant":"飛天螳螂","egg":["bug"],"fam":58},{"id":124,"zh":"迷唇姐","en":"Jynx","zhHant":"迷唇姐","egg":["humanshape"],"fam":59},{"id":125,"zh":"电击兽","en":"Electabuzz","zhHant":"電擊獸","egg":["humanshape"],"fam":60},{"id":126,"zh":"鸭嘴火兽","en":"Magmar","zhHant":"鴨嘴火獸","egg":["humanshape"],"fam":61},{"id":127,"zh":"凯罗斯","en":"Pinsir","zhHant":"凱羅斯","egg":["bug"],"fam":62},{"id":128,"zh":"肯泰罗","en":"Tauros","zhHant":"肯泰羅","egg":["ground"],"fam":63},{"id":129,"zh":"鲤鱼王","en":"Magikarp","zhHant":"鯉魚王","egg":["water2","dragon"],"fam":64},{"id":130,"zh":"暴鲤龙","en":"Gyarados","zhHant":"暴鯉龍","egg":["water2","dragon"],"fam":64},{"id":131,"zh":"拉普拉斯","en":"Lapras","zhHant":"拉普拉斯","egg":["monster","water1"],"fam":65},{"id":132,"zh":"百变怪","en":"Ditto","zhHant":"百變怪","egg":["ditto"],"fam":66},{"id":133,"zh":"伊布","en":"Eevee","zhHant":"伊布","egg":["ground"],"fam":67},{"id":134,"zh":"水伊布","en":"Vaporeon","zhHant":"水伊布","egg":["ground"],"fam":67},{"id":135,"zh":"雷伊布","en":"Jolteon","zhHant":"雷伊布","egg":["ground"],"fam":67},{"id":136,"zh":"火伊布","en":"Flareon","zhHant":"火伊布","egg":["ground"],"fam":67},{"id":137,"zh":"多边兽","en":"Porygon","zhHant":"多邊獸","egg":["mineral"],"fam":68},{"id":138,"zh":"菊石兽","en":"Omanyte","zhHant":"菊石獸","egg":["water1","water3"],"fam":69},{"id":139,"zh":"多刺菊石兽","en":"Omastar","zhHant":"多刺菊石獸","egg":["water1","water3"],"fam":69},{"id":140,"zh":"化石盔","en":"Kabuto","zhHant":"化石盔","egg":["water1","water3"],"fam":70},{"id":141,"zh":"镰刀盔","en":"Kabutops","zhHant":"鐮刀盔","egg":["water1","water3"],"fam":70},{"id":142,"zh":"化石翼龙","en":"Aerodactyl","zhHant":"化石翼龍","egg":["flying"],"fam":71},{"id":143,"zh":"卡比兽","en":"Snorlax","zhHant":"卡比獸","egg":["monster"],"fam":72},{"id":144,"zh":"急冻鸟","en":"Articuno","zhHant":"急凍鳥","egg":["no-eggs"],"fam":73},{"id":145,"zh":"闪电鸟","en":"Zapdos","zhHant":"閃電鳥","egg":["no-eggs"],"fam":74},{"id":146,"zh":"火焰鸟","en":"Moltres","zhHant":"火焰鳥","egg":["no-eggs"],"fam":75},{"id":147,"zh":"迷你龙","en":"Dratini","zhHant":"迷你龍","egg":["water1","dragon"],"fam":76},{"id":148,"zh":"哈克龙","en":"Dragonair","zhHant":"哈克龍","egg":["water1","dragon"],"fam":76},{"id":149,"zh":"快龙","en":"Dragonite","zhHant":"快龍","egg":["water1","dragon"],"fam":76},{"id":150,"zh":"超梦","en":"Mewtwo","zhHant":"超夢","egg":["no-eggs"],"fam":77},{"id":151,"zh":"梦幻","en":"Mew","zhHant":"夢幻","egg":["no-eggs"],"fam":78},{"id":152,"zh":"菊草叶","en":"Chikorita","zhHant":"菊草葉","egg":["monster","plant"],"fam":79},{"id":153,"zh":"月桂叶","en":"Bayleef","zhHant":"月桂葉","egg":["monster","plant"],"fam":79},{"id":154,"zh":"大竺葵","en":"Meganium","zhHant":"大竺葵","egg":["monster","plant"],"fam":79},{"id":155,"zh":"火球鼠","en":"Cyndaquil","zhHant":"火球鼠","egg":["ground"],"fam":80},{"id":156,"zh":"火岩鼠","en":"Quilava","zhHant":"火岩鼠","egg":["ground"],"fam":80},{"id":157,"zh":"火暴兽","en":"Typhlosion","zhHant":"火爆獸","egg":["ground"],"fam":80},{"id":158,"zh":"小锯鳄","en":"Totodile","zhHant":"小鋸鱷","egg":["monster","water1"],"fam":81},{"id":159,"zh":"蓝鳄","en":"Croconaw","zhHant":"藍鱷","egg":["monster","water1"],"fam":81},{"id":160,"zh":"大力鳄","en":"Feraligatr","zhHant":"大力鱷","egg":["monster","water1"],"fam":81},{"id":161,"zh":"尾立","en":"Sentret","zhHant":"尾立","egg":["ground"],"fam":82},{"id":162,"zh":"大尾立","en":"Furret","zhHant":"大尾立","egg":["ground"],"fam":82},{"id":163,"zh":"咕咕","en":"Hoothoot","zhHant":"咕咕","egg":["flying"],"fam":83},{"id":164,"zh":"猫头夜鹰","en":"Noctowl","zhHant":"貓頭夜鷹","egg":["flying"],"fam":83},{"id":165,"zh":"芭瓢虫","en":"Ledyba","zhHant":"芭瓢蟲","egg":["bug"],"fam":84},{"id":166,"zh":"安瓢虫","en":"Ledian","zhHant":"安瓢蟲","egg":["bug"],"fam":84},{"id":167,"zh":"圆丝蛛","en":"Spinarak","zhHant":"圓絲蛛","egg":["bug"],"fam":85},{"id":168,"zh":"阿利多斯","en":"Ariados","zhHant":"阿利多斯","egg":["bug"],"fam":85},{"id":169,"zh":"叉字蝠","en":"Crobat","zhHant":"叉字蝠","egg":["flying"],"fam":17},{"id":170,"zh":"灯笼鱼","en":"Chinchou","zhHant":"燈籠魚","egg":["water2"],"fam":86},{"id":171,"zh":"电灯怪","en":"Lanturn","zhHant":"電燈怪","egg":["water2"],"fam":86},{"id":172,"zh":"皮丘","en":"Pichu","zhHant":"皮丘","egg":["no-eggs"],"fam":10},{"id":173,"zh":"皮宝宝","en":"Cleffa","zhHant":"皮寶寶","egg":["no-eggs"],"fam":14},{"id":174,"zh":"宝宝丁","en":"Igglybuff","zhHant":"寶寶丁","egg":["no-eggs"],"fam":16},{"id":175,"zh":"波克比","en":"Togepi","zhHant":"波克比","egg":["no-eggs"],"fam":87},{"id":176,"zh":"波克基古","en":"Togetic","zhHant":"波克基古","egg":["flying","fairy"],"fam":87},{"id":177,"zh":"天然雀","en":"Natu","zhHant":"天然雀","egg":["flying"],"fam":88},{"id":178,"zh":"天然鸟","en":"Xatu","zhHant":"天然鳥","egg":["flying"],"fam":88},{"id":179,"zh":"咩利羊","en":"Mareep","zhHant":"咩利羊","egg":["monster","ground"],"fam":89},{"id":180,"zh":"茸茸羊","en":"Flaaffy","zhHant":"茸茸羊","egg":["monster","ground"],"fam":89},{"id":181,"zh":"电龙","en":"Ampharos","zhHant":"電龍","egg":["monster","ground"],"fam":89},{"id":182,"zh":"美丽花","en":"Bellossom","zhHant":"美麗花","egg":["plant"],"fam":18},{"id":183,"zh":"玛力露","en":"Marill","zhHant":"瑪力露","egg":["water1","fairy"],"fam":90},{"id":184,"zh":"玛力露丽","en":"Azumarill","zhHant":"瑪力露麗","egg":["water1","fairy"],"fam":90},{"id":185,"zh":"树才怪","en":"Sudowoodo","zhHant":"樹才怪","egg":["mineral"],"fam":91},{"id":186,"zh":"蚊香蛙皇","en":"Politoed","zhHant":"蚊香蛙皇","egg":["water1"],"fam":26},{"id":187,"zh":"毽子草","en":"Hoppip","zhHant":"毽子草","egg":["fairy","plant"],"fam":92},{"id":188,"zh":"毽子花","en":"Skiploom","zhHant":"毽子花","egg":["fairy","plant"],"fam":92},{"id":189,"zh":"毽子棉","en":"Jumpluff","zhHant":"毽子棉","egg":["fairy","plant"],"fam":92},{"id":190,"zh":"长尾怪手","en":"Aipom","zhHant":"長尾怪手","egg":["ground"],"fam":93},{"id":191,"zh":"向日种子","en":"Sunkern","zhHant":"向日種子","egg":["plant"],"fam":94},{"id":192,"zh":"向日花怪","en":"Sunflora","zhHant":"向日花怪","egg":["plant"],"fam":94},{"id":193,"zh":"蜻蜻蜓","en":"Yanma","zhHant":"蜻蜻蜓","egg":["bug"],"fam":95},{"id":194,"zh":"乌波","en":"Wooper","zhHant":"烏波","egg":["water1","ground"],"fam":96},{"id":195,"zh":"沼王","en":"Quagsire","zhHant":"沼王","egg":["water1","ground"],"fam":96},{"id":196,"zh":"太阳伊布","en":"Espeon","zhHant":"太陽伊布","egg":["ground"],"fam":67},{"id":197,"zh":"月亮伊布","en":"Umbreon","zhHant":"月亮伊布","egg":["ground"],"fam":67},{"id":198,"zh":"黑暗鸦","en":"Murkrow","zhHant":"黑暗鴉","egg":["flying"],"fam":97},{"id":199,"zh":"呆呆王","en":"Slowking","zhHant":"呆呆王","egg":["monster","water1"],"fam":33},{"id":200,"zh":"梦妖","en":"Misdreavus","zhHant":"夢妖","egg":["indeterminate"],"fam":98},{"id":201,"zh":"未知图腾","en":"Unown","zhHant":"未知圖騰","egg":["no-eggs"],"fam":99},{"id":202,"zh":"果然翁","en":"Wobbuffet","zhHant":"果然翁","egg":["indeterminate"],"fam":100},{"id":203,"zh":"麒麟奇","en":"Girafarig","zhHant":"麒麟奇","egg":["ground"],"fam":101},{"id":204,"zh":"榛果球","en":"Pineco","zhHant":"榛果球","egg":["bug"],"fam":102},{"id":205,"zh":"佛烈托斯","en":"Forretress","zhHant":"佛烈托斯","egg":["bug"],"fam":102},{"id":206,"zh":"土龙弟弟","en":"Dunsparce","zhHant":"土龍弟弟","egg":["ground"],"fam":103},{"id":207,"zh":"天蝎","en":"Gligar","zhHant":"天蠍","egg":["bug"],"fam":104},{"id":208,"zh":"大钢蛇","en":"Steelix","zhHant":"大鋼蛇","egg":["mineral"],"fam":41},{"id":209,"zh":"布鲁","en":"Snubbull","zhHant":"布魯","egg":["ground","fairy"],"fam":105},{"id":210,"zh":"布鲁皇","en":"Granbull","zhHant":"布魯皇","egg":["ground","fairy"],"fam":105},{"id":211,"zh":"千针鱼","en":"Qwilfish","zhHant":"千針魚","egg":["water2"],"fam":106},{"id":212,"zh":"巨钳螳螂","en":"Scizor","zhHant":"巨鉗螳螂","egg":["bug"],"fam":58},{"id":213,"zh":"壶壶","en":"Shuckle","zhHant":"壺壺","egg":["bug"],"fam":107},{"id":214,"zh":"赫拉克罗斯","en":"Heracross","zhHant":"赫拉克羅斯","egg":["bug"],"fam":108},{"id":215,"zh":"狃拉","en":"Sneasel","zhHant":"狃拉","egg":["ground"],"fam":109},{"id":216,"zh":"熊宝宝","en":"Teddiursa","zhHant":"熊寶寶","egg":["ground"],"fam":110},{"id":217,"zh":"圈圈熊","en":"Ursaring","zhHant":"圈圈熊","egg":["ground"],"fam":110},{"id":218,"zh":"熔岩虫","en":"Slugma","zhHant":"熔岩蟲","egg":["indeterminate"],"fam":111},{"id":219,"zh":"熔岩蜗牛","en":"Magcargo","zhHant":"熔岩蝸牛","egg":["indeterminate"],"fam":111},{"id":220,"zh":"小山猪","en":"Swinub","zhHant":"小山豬","egg":["ground"],"fam":112},{"id":221,"zh":"长毛猪","en":"Piloswine","zhHant":"長毛豬","egg":["ground"],"fam":112},{"id":222,"zh":"太阳珊瑚","en":"Corsola","zhHant":"太陽珊瑚","egg":["water1","water3"],"fam":113},{"id":223,"zh":"铁炮鱼","en":"Remoraid","zhHant":"鐵炮魚","egg":["water1","water2"],"fam":114},{"id":224,"zh":"章鱼桶","en":"Octillery","zhHant":"章魚桶","egg":["water1","water2"],"fam":114},{"id":225,"zh":"信使鸟","en":"Delibird","zhHant":"信使鳥","egg":["water1","ground"],"fam":115},{"id":226,"zh":"巨翅飞鱼","en":"Mantine","zhHant":"巨翅飛魚","egg":["water1"],"fam":116},{"id":227,"zh":"盔甲鸟","en":"Skarmory","zhHant":"盔甲鳥","egg":["flying"],"fam":117},{"id":228,"zh":"戴鲁比","en":"Houndour","zhHant":"戴魯比","egg":["ground"],"fam":118},{"id":229,"zh":"黑鲁加","en":"Houndoom","zhHant":"黑魯加","egg":["ground"],"fam":118},{"id":230,"zh":"刺龙王","en":"Kingdra","zhHant":"刺龍王","egg":["water1","dragon"],"fam":54},{"id":231,"zh":"小小象","en":"Phanpy","zhHant":"小小象","egg":["ground"],"fam":119},{"id":232,"zh":"顿甲","en":"Donphan","zhHant":"頓甲","egg":["ground"],"fam":119},{"id":233,"zh":"多边兽２型","en":"Porygon2","zhHant":"多邊獸Ⅱ","egg":["mineral"],"fam":68},{"id":234,"zh":"惊角鹿","en":"Stantler","zhHant":"驚角鹿","egg":["ground"],"fam":120},{"id":235,"zh":"图图犬","en":"Smeargle","zhHant":"圖圖犬","egg":["ground"],"fam":121},{"id":236,"zh":"无畏小子","en":"Tyrogue","zhHant":"無畏小子","egg":["no-eggs"],"fam":47},{"id":237,"zh":"战舞郎","en":"Hitmontop","zhHant":"戰舞郎","egg":["humanshape"],"fam":47},{"id":238,"zh":"迷唇娃","en":"Smoochum","zhHant":"迷唇娃","egg":["no-eggs"],"fam":59},{"id":239,"zh":"电击怪","en":"Elekid","zhHant":"電擊怪","egg":["no-eggs"],"fam":60},{"id":240,"zh":"鸭嘴宝宝","en":"Magby","zhHant":"鴨嘴寶寶","egg":["no-eggs"],"fam":61},{"id":241,"zh":"大奶罐","en":"Miltank","zhHant":"大奶罐","egg":["ground"],"fam":122},{"id":242,"zh":"幸福蛋","en":"Blissey","zhHant":"幸福蛋","egg":["fairy"],"fam":51},{"id":243,"zh":"雷公","en":"Raikou","zhHant":"雷公","egg":["no-eggs"],"fam":123},{"id":244,"zh":"炎帝","en":"Entei","zhHant":"炎帝","egg":["no-eggs"],"fam":124},{"id":245,"zh":"水君","en":"Suicune","zhHant":"水君","egg":["no-eggs"],"fam":125},{"id":246,"zh":"幼基拉斯","en":"Larvitar","zhHant":"幼基拉斯","egg":["monster"],"fam":126},{"id":247,"zh":"沙基拉斯","en":"Pupitar","zhHant":"沙基拉斯","egg":["monster"],"fam":126},{"id":248,"zh":"班基拉斯","en":"Tyranitar","zhHant":"班基拉斯","egg":["monster"],"fam":126},{"id":249,"zh":"洛奇亚","en":"Lugia","zhHant":"洛奇亞","egg":["no-eggs"],"fam":127},{"id":250,"zh":"凤王","en":"Ho-Oh","zhHant":"鳳王","egg":["no-eggs"],"fam":128},{"id":251,"zh":"时拉比","en":"Celebi","zhHant":"時拉比","egg":["no-eggs"],"fam":129},{"id":252,"zh":"木守宫","en":"Treecko","zhHant":"木守宮","egg":["monster","dragon"],"fam":130},{"id":253,"zh":"森林蜥蜴","en":"Grovyle","zhHant":"森林蜥蜴","egg":["monster","dragon"],"fam":130},{"id":254,"zh":"蜥蜴王","en":"Sceptile","zhHant":"蜥蜴王","egg":["monster","dragon"],"fam":130},{"id":255,"zh":"火稚鸡","en":"Torchic","zhHant":"火稚雞","egg":["ground"],"fam":131},{"id":256,"zh":"力壮鸡","en":"Combusken","zhHant":"力壯雞","egg":["ground"],"fam":131},{"id":257,"zh":"火焰鸡","en":"Blaziken","zhHant":"火焰雞","egg":["ground"],"fam":131},{"id":258,"zh":"水跃鱼","en":"Mudkip","zhHant":"水躍魚","egg":["monster","water1"],"fam":132},{"id":259,"zh":"沼跃鱼","en":"Marshtomp","zhHant":"沼躍魚","egg":["monster","water1"],"fam":132},{"id":260,"zh":"巨沼怪","en":"Swampert","zhHant":"巨沼怪","egg":["monster","water1"],"fam":132},{"id":261,"zh":"土狼犬","en":"Poochyena","zhHant":"土狼犬","egg":["ground"],"fam":133},{"id":262,"zh":"大狼犬","en":"Mightyena","zhHant":"大狼犬","egg":["ground"],"fam":133},{"id":263,"zh":"蛇纹熊","en":"Zigzagoon","zhHant":"蛇紋熊","egg":["ground"],"fam":134},{"id":264,"zh":"直冲熊","en":"Linoone","zhHant":"直衝熊","egg":["ground"],"fam":134},{"id":265,"zh":"刺尾虫","en":"Wurmple","zhHant":"刺尾蟲","egg":["bug"],"fam":135},{"id":266,"zh":"甲壳茧","en":"Silcoon","zhHant":"甲殼繭","egg":["bug"],"fam":135},{"id":267,"zh":"狩猎凤蝶","en":"Beautifly","zhHant":"狩獵鳳蝶","egg":["bug"],"fam":135},{"id":268,"zh":"盾甲茧","en":"Cascoon","zhHant":"盾甲繭","egg":["bug"],"fam":135},{"id":269,"zh":"毒粉蛾","en":"Dustox","zhHant":"毒粉蛾","egg":["bug"],"fam":135},{"id":270,"zh":"莲叶童子","en":"Lotad","zhHant":"蓮葉童子","egg":["water1","plant"],"fam":136},{"id":271,"zh":"莲帽小童","en":"Lombre","zhHant":"蓮帽小童","egg":["water1","plant"],"fam":136},{"id":272,"zh":"乐天河童","en":"Ludicolo","zhHant":"樂天河童","egg":["water1","plant"],"fam":136},{"id":273,"zh":"橡实果","en":"Seedot","zhHant":"橡實果","egg":["ground","plant"],"fam":137},{"id":274,"zh":"长鼻叶","en":"Nuzleaf","zhHant":"長鼻葉","egg":["ground","plant"],"fam":137},{"id":275,"zh":"狡猾天狗","en":"Shiftry","zhHant":"狡猾天狗","egg":["ground","plant"],"fam":137},{"id":276,"zh":"傲骨燕","en":"Taillow","zhHant":"傲骨燕","egg":["flying"],"fam":138},{"id":277,"zh":"大王燕","en":"Swellow","zhHant":"大王燕","egg":["flying"],"fam":138},{"id":278,"zh":"长翅鸥","en":"Wingull","zhHant":"長翅鷗","egg":["water1","flying"],"fam":139},{"id":279,"zh":"大嘴鸥","en":"Pelipper","zhHant":"大嘴鷗","egg":["water1","flying"],"fam":139},{"id":280,"zh":"拉鲁拉丝","en":"Ralts","zhHant":"拉魯拉絲","egg":["humanshape","indeterminate"],"fam":140},{"id":281,"zh":"奇鲁莉安","en":"Kirlia","zhHant":"奇魯莉安","egg":["humanshape","indeterminate"],"fam":140},{"id":282,"zh":"沙奈朵","en":"Gardevoir","zhHant":"沙奈朵","egg":["humanshape","indeterminate"],"fam":140},{"id":283,"zh":"溜溜糖球","en":"Surskit","zhHant":"溜溜糖球","egg":["water1","bug"],"fam":141},{"id":284,"zh":"雨翅蛾","en":"Masquerain","zhHant":"雨翅蛾","egg":["water1","bug"],"fam":141},{"id":285,"zh":"蘑蘑菇","en":"Shroomish","zhHant":"蘑蘑菇","egg":["fairy","plant"],"fam":142},{"id":286,"zh":"斗笠菇","en":"Breloom","zhHant":"斗笠菇","egg":["fairy","plant"],"fam":142},{"id":287,"zh":"懒人獭","en":"Slakoth","zhHant":"懶人獺","egg":["ground"],"fam":143},{"id":288,"zh":"过动猿","en":"Vigoroth","zhHant":"過動猿","egg":["ground"],"fam":143},{"id":289,"zh":"请假王","en":"Slaking","zhHant":"請假王","egg":["ground"],"fam":143},{"id":290,"zh":"土居忍士","en":"Nincada","zhHant":"土居忍士","egg":["bug"],"fam":144},{"id":291,"zh":"铁面忍者","en":"Ninjask","zhHant":"鐵面忍者","egg":["bug"],"fam":144},{"id":292,"zh":"脱壳忍者","en":"Shedinja","zhHant":"脫殼忍者","egg":["mineral"],"fam":144},{"id":293,"zh":"咕妞妞","en":"Whismur","zhHant":"咕妞妞","egg":["monster","ground"],"fam":145},{"id":294,"zh":"吼爆弹","en":"Loudred","zhHant":"吼爆彈","egg":["monster","ground"],"fam":145},{"id":295,"zh":"爆音怪","en":"Exploud","zhHant":"爆音怪","egg":["monster","ground"],"fam":145},{"id":296,"zh":"幕下力士","en":"Makuhita","zhHant":"幕下力士","egg":["humanshape"],"fam":146},{"id":297,"zh":"铁掌力士","en":"Hariyama","zhHant":"鐵掌力士","egg":["humanshape"],"fam":146},{"id":298,"zh":"露力丽","en":"Azurill","zhHant":"露力麗","egg":["no-eggs"],"fam":90},{"id":299,"zh":"朝北鼻","en":"Nosepass","zhHant":"朝北鼻","egg":["mineral"],"fam":147},{"id":300,"zh":"向尾喵","en":"Skitty","zhHant":"向尾喵","egg":["ground","fairy"],"fam":148},{"id":301,"zh":"优雅猫","en":"Delcatty","zhHant":"優雅貓","egg":["ground","fairy"],"fam":148},{"id":302,"zh":"勾魂眼","en":"Sableye","zhHant":"勾魂眼","egg":["humanshape"],"fam":149},{"id":303,"zh":"大嘴娃","en":"Mawile","zhHant":"大嘴娃","egg":["ground","fairy"],"fam":150},{"id":304,"zh":"可可多拉","en":"Aron","zhHant":"可可多拉","egg":["monster"],"fam":151},{"id":305,"zh":"可多拉","en":"Lairon","zhHant":"可多拉","egg":["monster"],"fam":151},{"id":306,"zh":"波士可多拉","en":"Aggron","zhHant":"波士可多拉","egg":["monster"],"fam":151},{"id":307,"zh":"玛沙那","en":"Meditite","zhHant":"瑪沙那","egg":["humanshape"],"fam":152},{"id":308,"zh":"恰雷姆","en":"Medicham","zhHant":"恰雷姆","egg":["humanshape"],"fam":152},{"id":309,"zh":"落雷兽","en":"Electrike","zhHant":"落雷獸","egg":["ground"],"fam":153},{"id":310,"zh":"雷电兽","en":"Manectric","zhHant":"雷電獸","egg":["ground"],"fam":153},{"id":311,"zh":"正电拍拍","en":"Plusle","zhHant":"正電拍拍","egg":["fairy"],"fam":154},{"id":312,"zh":"负电拍拍","en":"Minun","zhHant":"負電拍拍","egg":["fairy"],"fam":155},{"id":313,"zh":"电萤虫","en":"Volbeat","zhHant":"電螢蟲","egg":["bug","humanshape"],"fam":156},{"id":314,"zh":"甜甜萤","en":"Illumise","zhHant":"甜甜螢","egg":["bug","humanshape"],"fam":157},{"id":315,"zh":"毒蔷薇","en":"Roselia","zhHant":"毒薔薇","egg":["fairy","plant"],"fam":158},{"id":316,"zh":"溶食兽","en":"Gulpin","zhHant":"溶食獸","egg":["indeterminate"],"fam":159},{"id":317,"zh":"吞食兽","en":"Swalot","zhHant":"吞食獸","egg":["indeterminate"],"fam":159},{"id":318,"zh":"利牙鱼","en":"Carvanha","zhHant":"利牙魚","egg":["water2"],"fam":160},{"id":319,"zh":"巨牙鲨","en":"Sharpedo","zhHant":"巨牙鯊","egg":["water2"],"fam":160},{"id":320,"zh":"吼吼鲸","en":"Wailmer","zhHant":"吼吼鯨","egg":["ground","water2"],"fam":161},{"id":321,"zh":"吼鲸王","en":"Wailord","zhHant":"吼鯨王","egg":["ground","water2"],"fam":161},{"id":322,"zh":"呆火驼","en":"Numel","zhHant":"呆火駝","egg":["ground"],"fam":162},{"id":323,"zh":"喷火驼","en":"Camerupt","zhHant":"噴火駝","egg":["ground"],"fam":162},{"id":324,"zh":"煤炭龟","en":"Torkoal","zhHant":"煤炭龜","egg":["ground"],"fam":163},{"id":325,"zh":"跳跳猪","en":"Spoink","zhHant":"跳跳豬","egg":["ground"],"fam":164},{"id":326,"zh":"噗噗猪","en":"Grumpig","zhHant":"噗噗豬","egg":["ground"],"fam":164},{"id":327,"zh":"晃晃斑","en":"Spinda","zhHant":"晃晃斑","egg":["ground","humanshape"],"fam":165},{"id":328,"zh":"大颚蚁","en":"Trapinch","zhHant":"大顎蟻","egg":["bug","dragon"],"fam":166},{"id":329,"zh":"超音波幼虫","en":"Vibrava","zhHant":"超音波幼蟲","egg":["bug","dragon"],"fam":166},{"id":330,"zh":"沙漠蜻蜓","en":"Flygon","zhHant":"沙漠蜻蜓","egg":["bug","dragon"],"fam":166},{"id":331,"zh":"刺球仙人掌","en":"Cacnea","zhHant":"刺球仙人掌","egg":["plant","humanshape"],"fam":167},{"id":332,"zh":"梦歌仙人掌","en":"Cacturne","zhHant":"夢歌仙人掌","egg":["plant","humanshape"],"fam":167},{"id":333,"zh":"青绵鸟","en":"Swablu","zhHant":"青綿鳥","egg":["flying","dragon"],"fam":168},{"id":334,"zh":"七夕青鸟","en":"Altaria","zhHant":"七夕青鳥","egg":["flying","dragon"],"fam":168},{"id":335,"zh":"猫鼬斩","en":"Zangoose","zhHant":"貓鼬斬","egg":["ground"],"fam":169},{"id":336,"zh":"饭匙蛇","en":"Seviper","zhHant":"飯匙蛇","egg":["ground","dragon"],"fam":170},{"id":337,"zh":"月石","en":"Lunatone","zhHant":"月石","egg":["mineral"],"fam":171},{"id":338,"zh":"太阳岩","en":"Solrock","zhHant":"太陽岩","egg":["mineral"],"fam":172},{"id":339,"zh":"泥泥鳅","en":"Barboach","zhHant":"泥泥鰍","egg":["water2"],"fam":173},{"id":340,"zh":"鲶鱼王","en":"Whiscash","zhHant":"鯰魚王","egg":["water2"],"fam":173},{"id":341,"zh":"龙虾小兵","en":"Corphish","zhHant":"龍蝦小兵","egg":["water1","water3"],"fam":174},{"id":342,"zh":"铁螯龙虾","en":"Crawdaunt","zhHant":"鐵螯龍蝦","egg":["water1","water3"],"fam":174},{"id":343,"zh":"天秤偶","en":"Baltoy","zhHant":"天秤偶","egg":["mineral"],"fam":175},{"id":344,"zh":"念力土偶","en":"Claydol","zhHant":"念力土偶","egg":["mineral"],"fam":175},{"id":345,"zh":"触手百合","en":"Lileep","zhHant":"觸手百合","egg":["water3"],"fam":176},{"id":346,"zh":"摇篮百合","en":"Cradily","zhHant":"搖籃百合","egg":["water3"],"fam":176},{"id":347,"zh":"太古羽虫","en":"Anorith","zhHant":"太古羽蟲","egg":["water3"],"fam":177},{"id":348,"zh":"太古盔甲","en":"Armaldo","zhHant":"太古盔甲","egg":["water3"],"fam":177},{"id":349,"zh":"丑丑鱼","en":"Feebas","zhHant":"醜醜魚","egg":["water1","dragon"],"fam":178},{"id":350,"zh":"美纳斯","en":"Milotic","zhHant":"美納斯","egg":["water1","dragon"],"fam":178},{"id":351,"zh":"飘浮泡泡","en":"Castform","zhHant":"飄浮泡泡","egg":["fairy","indeterminate"],"fam":179},{"id":352,"zh":"变隐龙","en":"Kecleon","zhHant":"變隱龍","egg":["ground"],"fam":180},{"id":353,"zh":"怨影娃娃","en":"Shuppet","zhHant":"怨影娃娃","egg":["indeterminate"],"fam":181},{"id":354,"zh":"诅咒娃娃","en":"Banette","zhHant":"詛咒娃娃","egg":["indeterminate"],"fam":181},{"id":355,"zh":"夜巡灵","en":"Duskull","zhHant":"夜巡靈","egg":["indeterminate"],"fam":182},{"id":356,"zh":"彷徨夜灵","en":"Dusclops","zhHant":"彷徨夜靈","egg":["indeterminate"],"fam":182},{"id":357,"zh":"热带龙","en":"Tropius","zhHant":"熱帶龍","egg":["monster","plant"],"fam":183},{"id":358,"zh":"风铃铃","en":"Chimecho","zhHant":"風鈴鈴","egg":["indeterminate"],"fam":184},{"id":359,"zh":"阿勃梭鲁","en":"Absol","zhHant":"阿勃梭魯","egg":["ground"],"fam":185},{"id":360,"zh":"小果然","en":"Wynaut","zhHant":"小果然","egg":["no-eggs"],"fam":100},{"id":361,"zh":"雪童子","en":"Snorunt","zhHant":"雪童子","egg":["fairy","mineral"],"fam":186},{"id":362,"zh":"冰鬼护","en":"Glalie","zhHant":"冰鬼護","egg":["fairy","mineral"],"fam":186},{"id":363,"zh":"海豹球","en":"Spheal","zhHant":"海豹球","egg":["water1","ground"],"fam":187},{"id":364,"zh":"海魔狮","en":"Sealeo","zhHant":"海魔獅","egg":["water1","ground"],"fam":187},{"id":365,"zh":"帝牙海狮","en":"Walrein","zhHant":"帝牙海獅","egg":["water1","ground"],"fam":187},{"id":366,"zh":"珍珠贝","en":"Clamperl","zhHant":"珍珠貝","egg":["water1"],"fam":188},{"id":367,"zh":"猎斑鱼","en":"Huntail","zhHant":"獵斑魚","egg":["water1"],"fam":188},{"id":368,"zh":"樱花鱼","en":"Gorebyss","zhHant":"櫻花魚","egg":["water1"],"fam":188},{"id":369,"zh":"古空棘鱼","en":"Relicanth","zhHant":"古空棘魚","egg":["water1","water2"],"fam":189},{"id":370,"zh":"爱心鱼","en":"Luvdisc","zhHant":"愛心魚","egg":["water2"],"fam":190},{"id":371,"zh":"宝贝龙","en":"Bagon","zhHant":"寶貝龍","egg":["dragon"],"fam":191},{"id":372,"zh":"甲壳龙","en":"Shelgon","zhHant":"甲殼龍","egg":["dragon"],"fam":191},{"id":373,"zh":"暴飞龙","en":"Salamence","zhHant":"暴飛龍","egg":["dragon"],"fam":191},{"id":374,"zh":"铁哑铃","en":"Beldum","zhHant":"鐵啞鈴","egg":["mineral"],"fam":192},{"id":375,"zh":"金属怪","en":"Metang","zhHant":"金屬怪","egg":["mineral"],"fam":192},{"id":376,"zh":"巨金怪","en":"Metagross","zhHant":"巨金怪","egg":["mineral"],"fam":192},{"id":377,"zh":"雷吉洛克","en":"Regirock","zhHant":"雷吉洛克","egg":["no-eggs"],"fam":193},{"id":378,"zh":"雷吉艾斯","en":"Regice","zhHant":"雷吉艾斯","egg":["no-eggs"],"fam":194},{"id":379,"zh":"雷吉斯奇鲁","en":"Registeel","zhHant":"雷吉斯奇魯","egg":["no-eggs"],"fam":195},{"id":380,"zh":"拉帝亚斯","en":"Latias","zhHant":"拉帝亞斯","egg":["no-eggs"],"fam":196},{"id":381,"zh":"拉帝欧斯","en":"Latios","zhHant":"拉帝歐斯","egg":["no-eggs"],"fam":197},{"id":382,"zh":"盖欧卡","en":"Kyogre","zhHant":"蓋歐卡","egg":["no-eggs"],"fam":198},{"id":383,"zh":"固拉多","en":"Groudon","zhHant":"固拉多","egg":["no-eggs"],"fam":199},{"id":384,"zh":"烈空坐","en":"Rayquaza","zhHant":"烈空坐","egg":["no-eggs"],"fam":200},{"id":385,"zh":"基拉祈","en":"Jirachi","zhHant":"基拉祈","egg":["no-eggs"],"fam":201},{"id":386,"zh":"代欧奇希斯","en":"Deoxys","zhHant":"代歐奇希斯","egg":["no-eggs"],"fam":202},{"id":387,"zh":"草苗龟","en":"Turtwig","zhHant":"草苗龜","egg":["monster","plant"],"fam":203},{"id":388,"zh":"树林龟","en":"Grotle","zhHant":"樹林龜","egg":["monster","plant"],"fam":203},{"id":389,"zh":"土台龟","en":"Torterra","zhHant":"土台龜","egg":["monster","plant"],"fam":203},{"id":390,"zh":"小火焰猴","en":"Chimchar","zhHant":"小火焰猴","egg":["ground","humanshape"],"fam":204},{"id":391,"zh":"猛火猴","en":"Monferno","zhHant":"猛火猴","egg":["ground","humanshape"],"fam":204},{"id":392,"zh":"烈焰猴","en":"Infernape","zhHant":"烈焰猴","egg":["ground","humanshape"],"fam":204},{"id":393,"zh":"波加曼","en":"Piplup","zhHant":"波加曼","egg":["water1","ground"],"fam":205},{"id":394,"zh":"波皇子","en":"Prinplup","zhHant":"波皇子","egg":["water1","ground"],"fam":205},{"id":395,"zh":"帝王拿波","en":"Empoleon","zhHant":"帝王拿波","egg":["water1","ground"],"fam":205},{"id":396,"zh":"姆克儿","en":"Starly","zhHant":"姆克兒","egg":["flying"],"fam":206},{"id":397,"zh":"姆克鸟","en":"Staravia","zhHant":"姆克鳥","egg":["flying"],"fam":206},{"id":398,"zh":"姆克鹰","en":"Staraptor","zhHant":"姆克鷹","egg":["flying"],"fam":206},{"id":399,"zh":"大牙狸","en":"Bidoof","zhHant":"大牙狸","egg":["water1","ground"],"fam":207},{"id":400,"zh":"大尾狸","en":"Bibarel","zhHant":"大尾狸","egg":["water1","ground"],"fam":207},{"id":401,"zh":"圆法师","en":"Kricketot","zhHant":"圓法師","egg":["bug"],"fam":208},{"id":402,"zh":"音箱蟀","en":"Kricketune","zhHant":"音箱蟀","egg":["bug"],"fam":208},{"id":403,"zh":"小猫怪","en":"Shinx","zhHant":"小貓怪","egg":["ground"],"fam":209},{"id":404,"zh":"勒克猫","en":"Luxio","zhHant":"勒克貓","egg":["ground"],"fam":209},{"id":405,"zh":"伦琴猫","en":"Luxray","zhHant":"倫琴貓","egg":["ground"],"fam":209},{"id":406,"zh":"含羞苞","en":"Budew","zhHant":"含羞苞","egg":["no-eggs"],"fam":158},{"id":407,"zh":"罗丝雷朵","en":"Roserade","zhHant":"羅絲雷朵","egg":["fairy","plant"],"fam":158},{"id":408,"zh":"头盖龙","en":"Cranidos","zhHant":"頭蓋龍","egg":["monster"],"fam":211},{"id":409,"zh":"战槌龙","en":"Rampardos","zhHant":"戰槌龍","egg":["monster"],"fam":211},{"id":410,"zh":"盾甲龙","en":"Shieldon","zhHant":"盾甲龍","egg":["monster"],"fam":212},{"id":411,"zh":"护城龙","en":"Bastiodon","zhHant":"護城龍","egg":["monster"],"fam":212},{"id":412,"zh":"结草儿","en":"Burmy","zhHant":"結草兒","egg":["bug"],"fam":213},{"id":413,"zh":"结草贵妇","en":"Wormadam","zhHant":"結草貴婦","egg":["bug"],"fam":213},{"id":414,"zh":"绅士蛾","en":"Mothim","zhHant":"紳士蛾","egg":["bug"],"fam":213},{"id":415,"zh":"三蜜蜂","en":"Combee","zhHant":"三蜜蜂","egg":["bug"],"fam":214},{"id":416,"zh":"蜂女王","en":"Vespiquen","zhHant":"蜂女王","egg":["bug"],"fam":214},{"id":417,"zh":"帕奇利兹","en":"Pachirisu","zhHant":"帕奇利茲","egg":["ground","fairy"],"fam":215},{"id":418,"zh":"泳圈鼬","en":"Buizel","zhHant":"泳圈鼬","egg":["water1","ground"],"fam":216},{"id":419,"zh":"浮潜鼬","en":"Floatzel","zhHant":"浮潛鼬","egg":["water1","ground"],"fam":216},{"id":420,"zh":"樱花宝","en":"Cherubi","zhHant":"櫻花寶","egg":["fairy","plant"],"fam":217},{"id":421,"zh":"樱花儿","en":"Cherrim","zhHant":"櫻花兒","egg":["fairy","plant"],"fam":217},{"id":422,"zh":"无壳海兔","en":"Shellos","zhHant":"無殼海兔","egg":["water1","indeterminate"],"fam":218},{"id":423,"zh":"海兔兽","en":"Gastrodon","zhHant":"海兔獸","egg":["water1","indeterminate"],"fam":218},{"id":424,"zh":"双尾怪手","en":"Ambipom","zhHant":"雙尾怪手","egg":["ground"],"fam":93},{"id":425,"zh":"飘飘球","en":"Drifloon","zhHant":"飄飄球","egg":["indeterminate"],"fam":219},{"id":426,"zh":"随风球","en":"Drifblim","zhHant":"隨風球","egg":["indeterminate"],"fam":219},{"id":427,"zh":"卷卷耳","en":"Buneary","zhHant":"捲捲耳","egg":["ground","humanshape"],"fam":220},{"id":428,"zh":"长耳兔","en":"Lopunny","zhHant":"長耳兔","egg":["ground","humanshape"],"fam":220},{"id":429,"zh":"梦妖魔","en":"Mismagius","zhHant":"夢妖魔","egg":["indeterminate"],"fam":98},{"id":430,"zh":"乌鸦头头","en":"Honchkrow","zhHant":"烏鴉頭頭","egg":["flying"],"fam":97},{"id":431,"zh":"魅力喵","en":"Glameow","zhHant":"魅力喵","egg":["ground"],"fam":221},{"id":432,"zh":"东施喵","en":"Purugly","zhHant":"東施喵","egg":["ground"],"fam":221},{"id":433,"zh":"铃铛响","en":"Chingling","zhHant":"鈴鐺響","egg":["no-eggs"],"fam":184},{"id":434,"zh":"臭鼬噗","en":"Stunky","zhHant":"臭鼬噗","egg":["ground"],"fam":223},{"id":435,"zh":"坦克臭鼬","en":"Skuntank","zhHant":"坦克臭鼬","egg":["ground"],"fam":223},{"id":436,"zh":"铜镜怪","en":"Bronzor","zhHant":"銅鏡怪","egg":["mineral"],"fam":224},{"id":437,"zh":"青铜钟","en":"Bronzong","zhHant":"青銅鐘","egg":["mineral"],"fam":224},{"id":438,"zh":"盆才怪","en":"Bonsly","zhHant":"盆才怪","egg":["no-eggs"],"fam":91},{"id":439,"zh":"魔尼尼","en":"Mime Jr.","zhHant":"魔尼尼","egg":["no-eggs"],"fam":57},{"id":440,"zh":"小福蛋","en":"Happiny","zhHant":"小福蛋","egg":["no-eggs"],"fam":51},{"id":441,"zh":"聒噪鸟","en":"Chatot","zhHant":"聒噪鳥","egg":["flying"],"fam":228},{"id":442,"zh":"花岩怪","en":"Spiritomb","zhHant":"花岩怪","egg":["indeterminate"],"fam":229},{"id":443,"zh":"圆陆鲨","en":"Gible","zhHant":"圓陸鯊","egg":["monster","dragon"],"fam":230},{"id":444,"zh":"尖牙陆鲨","en":"Gabite","zhHant":"尖牙陸鯊","egg":["monster","dragon"],"fam":230},{"id":445,"zh":"烈咬陆鲨","en":"Garchomp","zhHant":"烈咬陸鯊","egg":["monster","dragon"],"fam":230},{"id":446,"zh":"小卡比兽","en":"Munchlax","zhHant":"小卡比獸","egg":["no-eggs"],"fam":72},{"id":447,"zh":"利欧路","en":"Riolu","zhHant":"利歐路","egg":["no-eggs"],"fam":232},{"id":448,"zh":"路卡利欧","en":"Lucario","zhHant":"路卡利歐","egg":["ground","humanshape"],"fam":232},{"id":449,"zh":"沙河马","en":"Hippopotas","zhHant":"沙河馬","egg":["ground"],"fam":233},{"id":450,"zh":"河马兽","en":"Hippowdon","zhHant":"河馬獸","egg":["ground"],"fam":233},{"id":451,"zh":"钳尾蝎","en":"Skorupi","zhHant":"鉗尾蠍","egg":["bug","water3"],"fam":234},{"id":452,"zh":"龙王蝎","en":"Drapion","zhHant":"龍王蠍","egg":["bug","water3"],"fam":234},{"id":453,"zh":"不良蛙","en":"Croagunk","zhHant":"不良蛙","egg":["humanshape"],"fam":235},{"id":454,"zh":"毒骷蛙","en":"Toxicroak","zhHant":"毒骷蛙","egg":["humanshape"],"fam":235},{"id":455,"zh":"尖牙笼","en":"Carnivine","zhHant":"尖牙籠","egg":["plant"],"fam":236},{"id":456,"zh":"荧光鱼","en":"Finneon","zhHant":"螢光魚","egg":["water2"],"fam":237},{"id":457,"zh":"霓虹鱼","en":"Lumineon","zhHant":"霓虹魚","egg":["water2"],"fam":237},{"id":458,"zh":"小球飞鱼","en":"Mantyke","zhHant":"小球飛魚","egg":["no-eggs"],"fam":116},{"id":459,"zh":"雪笠怪","en":"Snover","zhHant":"雪笠怪","egg":["monster","plant"],"fam":239},{"id":460,"zh":"暴雪王","en":"Abomasnow","zhHant":"暴雪王","egg":["monster","plant"],"fam":239},{"id":461,"zh":"玛狃拉","en":"Weavile","zhHant":"瑪狃拉","egg":["ground"],"fam":109},{"id":462,"zh":"自爆磁怪","en":"Magnezone","zhHant":"自爆磁怪","egg":["mineral"],"fam":34},{"id":463,"zh":"大舌舔","en":"Lickilicky","zhHant":"大舌舔","egg":["monster"],"fam":48},{"id":464,"zh":"超甲狂犀","en":"Rhyperior","zhHant":"超甲狂犀","egg":["monster","ground"],"fam":50},{"id":465,"zh":"巨蔓藤","en":"Tangrowth","zhHant":"巨蔓藤","egg":["plant"],"fam":52},{"id":466,"zh":"电击魔兽","en":"Electivire","zhHant":"電擊魔獸","egg":["humanshape"],"fam":60},{"id":467,"zh":"鸭嘴炎兽","en":"Magmortar","zhHant":"鴨嘴炎獸","egg":["humanshape"],"fam":61},{"id":468,"zh":"波克基斯","en":"Togekiss","zhHant":"波克基斯","egg":["flying","fairy"],"fam":87},{"id":469,"zh":"远古巨蜓","en":"Yanmega","zhHant":"遠古巨蜓","egg":["bug"],"fam":95},{"id":470,"zh":"叶伊布","en":"Leafeon","zhHant":"葉伊布","egg":["ground"],"fam":67},{"id":471,"zh":"冰伊布","en":"Glaceon","zhHant":"冰伊布","egg":["ground"],"fam":67},{"id":472,"zh":"天蝎王","en":"Gliscor","zhHant":"天蠍王","egg":["bug"],"fam":104},{"id":473,"zh":"象牙猪","en":"Mamoswine","zhHant":"象牙豬","egg":["ground"],"fam":112},{"id":474,"zh":"多边兽乙型","en":"Porygon-Z","zhHant":"多邊獸Ｚ","egg":["mineral"],"fam":68},{"id":475,"zh":"艾路雷朵","en":"Gallade","zhHant":"艾路雷朵","egg":["humanshape","indeterminate"],"fam":140},{"id":476,"zh":"大朝北鼻","en":"Probopass","zhHant":"大朝北鼻","egg":["mineral"],"fam":147},{"id":477,"zh":"黑夜魔灵","en":"Dusknoir","zhHant":"黑夜魔靈","egg":["indeterminate"],"fam":182},{"id":478,"zh":"雪妖女","en":"Froslass","zhHant":"雪妖女","egg":["fairy","mineral"],"fam":186},{"id":479,"zh":"洛托姆","en":"Rotom","zhHant":"洛托姆","egg":["indeterminate"],"fam":240},{"id":480,"zh":"由克希","en":"Uxie","zhHant":"由克希","egg":["no-eggs"],"fam":241},{"id":481,"zh":"艾姆利多","en":"Mesprit","zhHant":"艾姆利多","egg":["no-eggs"],"fam":242},{"id":482,"zh":"亚克诺姆","en":"Azelf","zhHant":"亞克諾姆","egg":["no-eggs"],"fam":243},{"id":483,"zh":"帝牙卢卡","en":"Dialga","zhHant":"帝牙盧卡","egg":["no-eggs"],"fam":244},{"id":484,"zh":"帕路奇亚","en":"Palkia","zhHant":"帕路奇亞","egg":["no-eggs"],"fam":245},{"id":485,"zh":"席多蓝恩","en":"Heatran","zhHant":"席多藍恩","egg":["no-eggs"],"fam":246},{"id":486,"zh":"雷吉奇卡斯","en":"Regigigas","zhHant":"雷吉奇卡斯","egg":["no-eggs"],"fam":247},{"id":487,"zh":"骑拉帝纳","en":"Giratina","zhHant":"騎拉帝納","egg":["no-eggs"],"fam":248},{"id":488,"zh":"克雷色利亚","en":"Cresselia","zhHant":"克雷色利亞","egg":["no-eggs"],"fam":249},{"id":489,"zh":"霏欧纳","en":"Phione","zhHant":"霏歐納","egg":["water1","fairy"],"fam":250},{"id":490,"zh":"玛纳霏","en":"Manaphy","zhHant":"瑪納霏","egg":["water1","fairy"],"fam":250},{"id":491,"zh":"达克莱伊","en":"Darkrai","zhHant":"達克萊伊","egg":["no-eggs"],"fam":252},{"id":492,"zh":"谢米","en":"Shaymin","zhHant":"謝米","egg":["no-eggs"],"fam":253},{"id":493,"zh":"阿尔宙斯","en":"Arceus","zhHant":"阿爾宙斯","egg":["no-eggs"],"fam":254},{"id":494,"zh":"比克提尼","en":"Victini","zhHant":"比克提尼","egg":["no-eggs"],"fam":255},{"id":495,"zh":"藤藤蛇","en":"Snivy","zhHant":"藤藤蛇","egg":["ground","plant"],"fam":256},{"id":496,"zh":"青藤蛇","en":"Servine","zhHant":"青藤蛇","egg":["ground","plant"],"fam":256},{"id":497,"zh":"君主蛇","en":"Serperior","zhHant":"君主蛇","egg":["ground","plant"],"fam":256},{"id":498,"zh":"暖暖猪","en":"Tepig","zhHant":"暖暖豬","egg":["ground"],"fam":257},{"id":499,"zh":"炒炒猪","en":"Pignite","zhHant":"炒炒豬","egg":["ground"],"fam":257},{"id":500,"zh":"炎武王","en":"Emboar","zhHant":"炎武王","egg":["ground"],"fam":257},{"id":501,"zh":"水水獭","en":"Oshawott","zhHant":"水水獺","egg":["ground"],"fam":258},{"id":502,"zh":"双刃丸","en":"Dewott","zhHant":"雙刃丸","egg":["ground"],"fam":258},{"id":503,"zh":"大剑鬼","en":"Samurott","zhHant":"大劍鬼","egg":["ground"],"fam":258},{"id":504,"zh":"探探鼠","en":"Patrat","zhHant":"探探鼠","egg":["ground"],"fam":259},{"id":505,"zh":"步哨鼠","en":"Watchog","zhHant":"步哨鼠","egg":["ground"],"fam":259},{"id":506,"zh":"小约克","en":"Lillipup","zhHant":"小約克","egg":["ground"],"fam":260},{"id":507,"zh":"哈约克","en":"Herdier","zhHant":"哈約克","egg":["ground"],"fam":260},{"id":508,"zh":"长毛狗","en":"Stoutland","zhHant":"長毛狗","egg":["ground"],"fam":260},{"id":509,"zh":"扒手猫","en":"Purrloin","zhHant":"扒手貓","egg":["ground"],"fam":261},{"id":510,"zh":"酷豹","en":"Liepard","zhHant":"酷豹","egg":["ground"],"fam":261},{"id":511,"zh":"花椰猴","en":"Pansage","zhHant":"花椰猴","egg":["ground"],"fam":262},{"id":512,"zh":"花椰猿","en":"Simisage","zhHant":"花椰猿","egg":["ground"],"fam":262},{"id":513,"zh":"爆香猴","en":"Pansear","zhHant":"爆香猴","egg":["ground"],"fam":263},{"id":514,"zh":"爆香猿","en":"Simisear","zhHant":"爆香猿","egg":["ground"],"fam":263},{"id":515,"zh":"冷水猴","en":"Panpour","zhHant":"冷水猴","egg":["ground"],"fam":264},{"id":516,"zh":"冷水猿","en":"Simipour","zhHant":"冷水猿","egg":["ground"],"fam":264},{"id":517,"zh":"食梦梦","en":"Munna","zhHant":"食夢夢","egg":["ground"],"fam":265},{"id":518,"zh":"梦梦蚀","en":"Musharna","zhHant":"夢夢蝕","egg":["ground"],"fam":265},{"id":519,"zh":"豆豆鸽","en":"Pidove","zhHant":"豆豆鴿","egg":["flying"],"fam":266},{"id":520,"zh":"咕咕鸽","en":"Tranquill","zhHant":"咕咕鴿","egg":["flying"],"fam":266},{"id":521,"zh":"高傲雉鸡","en":"Unfezant","zhHant":"高傲雉雞","egg":["flying"],"fam":266},{"id":522,"zh":"斑斑马","en":"Blitzle","zhHant":"斑斑馬","egg":["ground"],"fam":267},{"id":523,"zh":"雷电斑马","en":"Zebstrika","zhHant":"雷電斑馬","egg":["ground"],"fam":267},{"id":524,"zh":"石丸子","en":"Roggenrola","zhHant":"石丸子","egg":["mineral"],"fam":268},{"id":525,"zh":"地幔岩","en":"Boldore","zhHant":"地幔岩","egg":["mineral"],"fam":268},{"id":526,"zh":"庞岩怪","en":"Gigalith","zhHant":"龐岩怪","egg":["mineral"],"fam":268},{"id":527,"zh":"滚滚蝙蝠","en":"Woobat","zhHant":"滾滾蝙蝠","egg":["flying","ground"],"fam":269},{"id":528,"zh":"心蝙蝠","en":"Swoobat","zhHant":"心蝙蝠","egg":["flying","ground"],"fam":269},{"id":529,"zh":"螺钉地鼠","en":"Drilbur","zhHant":"螺釘地鼠","egg":["ground"],"fam":270},{"id":530,"zh":"龙头地鼠","en":"Excadrill","zhHant":"龍頭地鼠","egg":["ground"],"fam":270},{"id":531,"zh":"差不多娃娃","en":"Audino","zhHant":"差不多娃娃","egg":["fairy"],"fam":271},{"id":532,"zh":"搬运小匠","en":"Timburr","zhHant":"搬運小匠","egg":["humanshape"],"fam":272},{"id":533,"zh":"铁骨土人","en":"Gurdurr","zhHant":"鐵骨土人","egg":["humanshape"],"fam":272},{"id":534,"zh":"修建老匠","en":"Conkeldurr","zhHant":"修建老匠","egg":["humanshape"],"fam":272},{"id":535,"zh":"圆蝌蚪","en":"Tympole","zhHant":"圓蝌蚪","egg":["water1"],"fam":273},{"id":536,"zh":"蓝蟾蜍","en":"Palpitoad","zhHant":"藍蟾蜍","egg":["water1"],"fam":273},{"id":537,"zh":"蟾蜍王","en":"Seismitoad","zhHant":"蟾蜍王","egg":["water1"],"fam":273},{"id":538,"zh":"投摔鬼","en":"Throh","zhHant":"投摔鬼","egg":["humanshape"],"fam":274},{"id":539,"zh":"打击鬼","en":"Sawk","zhHant":"打擊鬼","egg":["humanshape"],"fam":275},{"id":540,"zh":"虫宝包","en":"Sewaddle","zhHant":"蟲寶包","egg":["bug"],"fam":276},{"id":541,"zh":"宝包茧","en":"Swadloon","zhHant":"寶包繭","egg":["bug"],"fam":276},{"id":542,"zh":"保姆虫","en":"Leavanny","zhHant":"保母蟲","egg":["bug"],"fam":276},{"id":543,"zh":"百足蜈蚣","en":"Venipede","zhHant":"百足蜈蚣","egg":["bug"],"fam":277},{"id":544,"zh":"车轮球","en":"Whirlipede","zhHant":"車輪毬","egg":["bug"],"fam":277},{"id":545,"zh":"蜈蚣王","en":"Scolipede","zhHant":"蜈蚣王","egg":["bug"],"fam":277},{"id":546,"zh":"木棉球","en":"Cottonee","zhHant":"木棉球","egg":["fairy","plant"],"fam":278},{"id":547,"zh":"风妖精","en":"Whimsicott","zhHant":"風妖精","egg":["fairy","plant"],"fam":278},{"id":548,"zh":"百合根娃娃","en":"Petilil","zhHant":"百合根娃娃","egg":["plant"],"fam":279},{"id":549,"zh":"裙儿小姐","en":"Lilligant","zhHant":"裙兒小姐","egg":["plant"],"fam":279},{"id":550,"zh":"野蛮鲈鱼","en":"Basculin","zhHant":"野蠻鱸魚","egg":["water2"],"fam":280},{"id":551,"zh":"黑眼鳄","en":"Sandile","zhHant":"黑眼鱷","egg":["ground"],"fam":281},{"id":552,"zh":"混混鳄","en":"Krokorok","zhHant":"混混鱷","egg":["ground"],"fam":281},{"id":553,"zh":"流氓鳄","en":"Krookodile","zhHant":"流氓鱷","egg":["ground"],"fam":281},{"id":554,"zh":"火红不倒翁","en":"Darumaka","zhHant":"火紅不倒翁","egg":["ground"],"fam":282},{"id":555,"zh":"达摩狒狒","en":"Darmanitan","zhHant":"達摩狒狒","egg":["ground"],"fam":282},{"id":556,"zh":"沙铃仙人掌","en":"Maractus","zhHant":"沙鈴仙人掌","egg":["plant"],"fam":283},{"id":557,"zh":"石居蟹","en":"Dwebble","zhHant":"石居蟹","egg":["bug","mineral"],"fam":284},{"id":558,"zh":"岩殿居蟹","en":"Crustle","zhHant":"岩殿居蟹","egg":["bug","mineral"],"fam":284},{"id":559,"zh":"滑滑小子","en":"Scraggy","zhHant":"滑滑小子","egg":["ground","dragon"],"fam":285},{"id":560,"zh":"头巾混混","en":"Scrafty","zhHant":"頭巾混混","egg":["ground","dragon"],"fam":285},{"id":561,"zh":"象征鸟","en":"Sigilyph","zhHant":"象徵鳥","egg":["flying"],"fam":286},{"id":562,"zh":"哭哭面具","en":"Yamask","zhHant":"哭哭面具","egg":["mineral","indeterminate"],"fam":287},{"id":563,"zh":"迭失棺","en":"Cofagrigus","zhHant":"死神棺","egg":["mineral","indeterminate"],"fam":287},{"id":564,"zh":"原盖海龟","en":"Tirtouga","zhHant":"原蓋海龜","egg":["water1","water3"],"fam":288},{"id":565,"zh":"肋骨海龟","en":"Carracosta","zhHant":"肋骨海龜","egg":["water1","water3"],"fam":288},{"id":566,"zh":"始祖小鸟","en":"Archen","zhHant":"始祖小鳥","egg":["flying","water3"],"fam":289},{"id":567,"zh":"始祖大鸟","en":"Archeops","zhHant":"始祖大鳥","egg":["flying","water3"],"fam":289},{"id":568,"zh":"破破袋","en":"Trubbish","zhHant":"破破袋","egg":["mineral"],"fam":290},{"id":569,"zh":"灰尘山","en":"Garbodor","zhHant":"灰塵山","egg":["mineral"],"fam":290},{"id":570,"zh":"索罗亚","en":"Zorua","zhHant":"索羅亞","egg":["ground"],"fam":291},{"id":571,"zh":"索罗亚克","en":"Zoroark","zhHant":"索羅亞克","egg":["ground"],"fam":291},{"id":572,"zh":"泡沫栗鼠","en":"Minccino","zhHant":"泡沫栗鼠","egg":["ground"],"fam":292},{"id":573,"zh":"奇诺栗鼠","en":"Cinccino","zhHant":"奇諾栗鼠","egg":["ground"],"fam":292},{"id":574,"zh":"哥德宝宝","en":"Gothita","zhHant":"哥德寶寶","egg":["humanshape"],"fam":293},{"id":575,"zh":"哥德小童","en":"Gothorita","zhHant":"哥德小童","egg":["humanshape"],"fam":293},{"id":576,"zh":"哥德小姐","en":"Gothitelle","zhHant":"哥德小姐","egg":["humanshape"],"fam":293},{"id":577,"zh":"单卵细胞球","en":"Solosis","zhHant":"單卵細胞球","egg":["indeterminate"],"fam":294},{"id":578,"zh":"双卵细胞球","en":"Duosion","zhHant":"雙卵細胞球","egg":["indeterminate"],"fam":294},{"id":579,"zh":"人造细胞卵","en":"Reuniclus","zhHant":"人造細胞卵","egg":["indeterminate"],"fam":294},{"id":580,"zh":"鸭宝宝","en":"Ducklett","zhHant":"鴨寶寶","egg":["water1","flying"],"fam":295},{"id":581,"zh":"舞天鹅","en":"Swanna","zhHant":"舞天鵝","egg":["water1","flying"],"fam":295},{"id":582,"zh":"迷你冰","en":"Vanillite","zhHant":"迷你冰","egg":["mineral"],"fam":296},{"id":583,"zh":"多多冰","en":"Vanillish","zhHant":"多多冰","egg":["mineral"],"fam":296},{"id":584,"zh":"双倍多多冰","en":"Vanilluxe","zhHant":"雙倍多多冰","egg":["mineral"],"fam":296},{"id":585,"zh":"四季鹿","en":"Deerling","zhHant":"四季鹿","egg":["ground"],"fam":297},{"id":586,"zh":"萌芽鹿","en":"Sawsbuck","zhHant":"萌芽鹿","egg":["ground"],"fam":297},{"id":587,"zh":"电飞鼠","en":"Emolga","zhHant":"電飛鼠","egg":["ground"],"fam":298},{"id":588,"zh":"盖盖虫","en":"Karrablast","zhHant":"蓋蓋蟲","egg":["bug"],"fam":299},{"id":589,"zh":"骑士蜗牛","en":"Escavalier","zhHant":"騎士蝸牛","egg":["bug"],"fam":299},{"id":590,"zh":"哎呀球菇","en":"Foongus","zhHant":"哎呀球菇","egg":["plant"],"fam":300},{"id":591,"zh":"败露球菇","en":"Amoonguss","zhHant":"敗露球菇","egg":["plant"],"fam":300},{"id":592,"zh":"轻飘飘","en":"Frillish","zhHant":"輕飄飄","egg":["indeterminate"],"fam":301},{"id":593,"zh":"胖嘟嘟","en":"Jellicent","zhHant":"胖嘟嘟","egg":["indeterminate"],"fam":301},{"id":594,"zh":"保姆曼波","en":"Alomomola","zhHant":"保母曼波","egg":["water1","water2"],"fam":302},{"id":595,"zh":"电电虫","en":"Joltik","zhHant":"電電蟲","egg":["bug"],"fam":303},{"id":596,"zh":"电蜘蛛","en":"Galvantula","zhHant":"電蜘蛛","egg":["bug"],"fam":303},{"id":597,"zh":"种子铁球","en":"Ferroseed","zhHant":"種子鐵球","egg":["plant","mineral"],"fam":304},{"id":598,"zh":"坚果哑铃","en":"Ferrothorn","zhHant":"堅果啞鈴","egg":["plant","mineral"],"fam":304},{"id":599,"zh":"齿轮儿","en":"Klink","zhHant":"齒輪兒","egg":["mineral"],"fam":305},{"id":600,"zh":"齿轮组","en":"Klang","zhHant":"齒輪組","egg":["mineral"],"fam":305},{"id":601,"zh":"齿轮怪","en":"Klinklang","zhHant":"齒輪怪","egg":["mineral"],"fam":305},{"id":602,"zh":"麻麻小鱼","en":"Tynamo","zhHant":"麻麻小魚","egg":["indeterminate"],"fam":306},{"id":603,"zh":"麻麻鳗","en":"Eelektrik","zhHant":"麻麻鰻","egg":["indeterminate"],"fam":306},{"id":604,"zh":"麻麻鳗鱼王","en":"Eelektross","zhHant":"麻麻鰻魚王","egg":["indeterminate"],"fam":306},{"id":605,"zh":"小灰怪","en":"Elgyem","zhHant":"小灰怪","egg":["humanshape"],"fam":307},{"id":606,"zh":"大宇怪","en":"Beheeyem","zhHant":"大宇怪","egg":["humanshape"],"fam":307},{"id":607,"zh":"烛光灵","en":"Litwick","zhHant":"燭光靈","egg":["indeterminate"],"fam":308},{"id":608,"zh":"灯火幽灵","en":"Lampent","zhHant":"燈火幽靈","egg":["indeterminate"],"fam":308},{"id":609,"zh":"水晶灯火灵","en":"Chandelure","zhHant":"水晶燈火靈","egg":["indeterminate"],"fam":308},{"id":610,"zh":"牙牙","en":"Axew","zhHant":"牙牙","egg":["monster","dragon"],"fam":309},{"id":611,"zh":"斧牙龙","en":"Fraxure","zhHant":"斧牙龍","egg":["monster","dragon"],"fam":309},{"id":612,"zh":"双斧战龙","en":"Haxorus","zhHant":"雙斧戰龍","egg":["monster","dragon"],"fam":309},{"id":613,"zh":"喷嚏熊","en":"Cubchoo","zhHant":"噴嚏熊","egg":["ground"],"fam":310},{"id":614,"zh":"冻原熊","en":"Beartic","zhHant":"凍原熊","egg":["ground"],"fam":310},{"id":615,"zh":"几何雪花","en":"Cryogonal","zhHant":"幾何雪花","egg":["mineral"],"fam":311},{"id":616,"zh":"小嘴蜗","en":"Shelmet","zhHant":"小嘴蝸","egg":["bug"],"fam":312},{"id":617,"zh":"敏捷虫","en":"Accelgor","zhHant":"敏捷蟲","egg":["bug"],"fam":312},{"id":618,"zh":"泥巴鱼","en":"Stunfisk","zhHant":"泥巴魚","egg":["water1","indeterminate"],"fam":313},{"id":619,"zh":"功夫鼬","en":"Mienfoo","zhHant":"功夫鼬","egg":["ground","humanshape"],"fam":314},{"id":620,"zh":"师父鼬","en":"Mienshao","zhHant":"師父鼬","egg":["ground","humanshape"],"fam":314},{"id":621,"zh":"赤面龙","en":"Druddigon","zhHant":"赤面龍","egg":["monster","dragon"],"fam":315},{"id":622,"zh":"泥偶小人","en":"Golett","zhHant":"泥偶小人","egg":["mineral"],"fam":316},{"id":623,"zh":"泥偶巨人","en":"Golurk","zhHant":"泥偶巨人","egg":["mineral"],"fam":316},{"id":624,"zh":"驹刀小兵","en":"Pawniard","zhHant":"駒刀小兵","egg":["humanshape"],"fam":317},{"id":625,"zh":"劈斩司令","en":"Bisharp","zhHant":"劈斬司令","egg":["humanshape"],"fam":317},{"id":626,"zh":"爆炸头水牛","en":"Bouffalant","zhHant":"爆炸頭水牛","egg":["ground"],"fam":318},{"id":627,"zh":"毛头小鹰","en":"Rufflet","zhHant":"毛頭小鷹","egg":["flying"],"fam":319},{"id":628,"zh":"勇士雄鹰","en":"Braviary","zhHant":"勇士雄鷹","egg":["flying"],"fam":319},{"id":629,"zh":"秃鹰丫头","en":"Vullaby","zhHant":"禿鷹丫頭","egg":["flying"],"fam":320},{"id":630,"zh":"秃鹰娜","en":"Mandibuzz","zhHant":"禿鷹娜","egg":["flying"],"fam":320},{"id":631,"zh":"熔蚁兽","en":"Heatmor","zhHant":"熔蟻獸","egg":["ground"],"fam":321},{"id":632,"zh":"铁蚁","en":"Durant","zhHant":"鐵蟻","egg":["bug"],"fam":322},{"id":633,"zh":"单首龙","en":"Deino","zhHant":"單首龍","egg":["dragon"],"fam":323},{"id":634,"zh":"双首暴龙","en":"Zweilous","zhHant":"雙首暴龍","egg":["dragon"],"fam":323},{"id":635,"zh":"三首恶龙","en":"Hydreigon","zhHant":"三首惡龍","egg":["dragon"],"fam":323},{"id":636,"zh":"燃烧虫","en":"Larvesta","zhHant":"燃燒蟲","egg":["bug"],"fam":324},{"id":637,"zh":"火神蛾","en":"Volcarona","zhHant":"火神蛾","egg":["bug"],"fam":324},{"id":638,"zh":"勾帕路翁","en":"Cobalion","zhHant":"勾帕路翁","egg":["no-eggs"],"fam":325},{"id":639,"zh":"代拉基翁","en":"Terrakion","zhHant":"代拉基翁","egg":["no-eggs"],"fam":326},{"id":640,"zh":"毕力吉翁","en":"Virizion","zhHant":"畢力吉翁","egg":["no-eggs"],"fam":327},{"id":641,"zh":"龙卷云","en":"Tornadus","zhHant":"龍捲雲","egg":["no-eggs"],"fam":328},{"id":642,"zh":"雷电云","en":"Thundurus","zhHant":"雷電雲","egg":["no-eggs"],"fam":329},{"id":643,"zh":"莱希拉姆","en":"Reshiram","zhHant":"萊希拉姆","egg":["no-eggs"],"fam":330},{"id":644,"zh":"捷克罗姆","en":"Zekrom","zhHant":"捷克羅姆","egg":["no-eggs"],"fam":331},{"id":645,"zh":"土地云","en":"Landorus","zhHant":"土地雲","egg":["no-eggs"],"fam":332},{"id":646,"zh":"酋雷姆","en":"Kyurem","zhHant":"酋雷姆","egg":["no-eggs"],"fam":333},{"id":647,"zh":"凯路迪欧","en":"Keldeo","zhHant":"凱路迪歐","egg":["no-eggs"],"fam":334},{"id":648,"zh":"美洛耶塔","en":"Meloetta","zhHant":"美洛耶塔","egg":["no-eggs"],"fam":335},{"id":649,"zh":"盖诺赛克特","en":"Genesect","zhHant":"蓋諾賽克特","egg":["no-eggs"],"fam":336}];
+window.NATURES = {"1":{"zh":"勤奋","en":"Hardy"},"2":{"zh":"大胆","en":"Bold"},"3":{"zh":"内敛","en":"Modest"},"4":{"zh":"温和","en":"Calm"},"5":{"zh":"胆小","en":"Timid"},"6":{"zh":"怕寂寞","en":"Lonely"},"7":{"zh":"坦率","en":"Docile"},"8":{"zh":"慢吞吞","en":"Mild"},"9":{"zh":"温顺","en":"Gentle"},"10":{"zh":"急躁","en":"Hasty"},"11":{"zh":"固执","en":"Adamant"},"12":{"zh":"淘气","en":"Impish"},"13":{"zh":"害羞","en":"Bashful"},"14":{"zh":"慎重","en":"Careful"},"15":{"zh":"马虎","en":"Rash"},"16":{"zh":"爽朗","en":"Jolly"},"17":{"zh":"顽皮","en":"Naughty"},"18":{"zh":"乐天","en":"Lax"},"19":{"zh":"浮躁","en":"Quirky"},"20":{"zh":"天真","en":"Naive"},"21":{"zh":"勇敢","en":"Brave"},"22":{"zh":"悠闲","en":"Relaxed"},"23":{"zh":"冷静","en":"Quiet"},"24":{"zh":"自大","en":"Sassy"},"25":{"zh":"认真","en":"Serious"}};
+
+</script>
+<script>
+const STATS = [
+  {key:'hp', label:'HP'},
+  {key:'atk', label:'攻击'},
+  {key:'def', label:'防御'},
+  {key:'spa', label:'特攻'},
+  {key:'spd', label:'特防'},
+  {key:'spe', label:'速度'}
+];
+const EGG_CN = {
+  monster:'怪兽', water1:'水中1', bug:'虫', flying:'飞行', ground:'陆上', field:'陆上',
+  fairy:'妖精', plant:'植物', humanshape:'人形', 'human-like':'人形', water3:'水中3',
+  mineral:'矿物', indeterminate:'不定形', amorphous:'不定形', water2:'水中2', ditto:'百变怪', dragon:'龙', 'no-eggs':'未发现'
+};
+const DEX = Array.isArray(window.POKEDEX) ? window.POKEDEX : [];
+const NAT_OBJ = window.NATURES || {};
+const NATURES = Object.keys(NAT_OBJ).map(k => ({id:Number(k), ...NAT_OBJ[k]})).sort((a,b)=>a.id-b.id);
+const STORE_KEY = 'pokemmo_materials_v3';
+const TARGET_KEY = 'pokemmo_target_v1';
+
+const bitCount = m => { let c=0; while(m){ c += m & 1; m >>= 1; } return c; };
+const weight = v => v >= 1 ? Math.pow(2, v-1) : 0;
+const natureWeight = v => v >= 1 ? Math.pow(2, v)-1 : 0;
+const maskLabel = m => STATS.filter((_,i)=>m&(1<<i)).map(s=>s.label).join('/') || '无';
+const eggLabel = arr => (arr||[]).map(x=>EGG_CN[x]||x).join(' / ') || '未收录';
+
+function findDex(q){
+  const raw = (q||'').trim();
+  if(!raw) return null;
+  const s = raw.toLowerCase().split('/')[0].trim();
+  let hit = DEX.find(x => [x.zh,x.en,x.zhHant].some(v => v && v.toLowerCase()===s));
+  if(hit) return hit;
+  hit = DEX.find(x => [x.zh,x.en,x.zhHant].some(v => v && v.toLowerCase().includes(s)));
+  return hit || null;
+}
+function isCompatibleMaterial(m, targetDex){
+  if(!targetDex) return true;
+  const targetNoEgg = (targetDex.egg||[]).includes('no-eggs');
+  if(targetNoEgg) return false;
+  const d = findDex(m.species);
+  if(!d) return false;
+  if(d.id === targetDex.id) return true;
+  if((d.egg||[]).includes('ditto') || m.species === '百变怪' || /ditto/i.test(m.species||'')) return true;
+  if((d.egg||[]).includes('no-eggs')) return false;
+  return (d.egg||[]).some(e => (targetDex.egg||[]).includes(e));
+}
+function isHACarrier(m, targetDex){
+  if(!m.hidden) return false;
+  if(!targetDex) return false;
+  const d = findDex(m.species);
+  if(!d) return false;
+  // 梦特不能跨种遗传；同进化链（如未进化形/进化形）允许作为 HA 来源。
+  return d.id === targetDex.id || (d.fam && targetDex.fam && d.fam === targetDex.fam);
+}
+function dexText(d){
+  if(!d) return '未找到图鉴条目（可输入中文或英文全名）';
+  return `<strong>${d.zh}</strong>（${d.en}） · #${d.id} · 蛋组：<span class="tag egg">${eggLabel(d.egg)}</span>`;
+}
+function spriteUrl(species){
+  const d = findDex(species);
+  if(!d) return '';
+  const slug = d.en.toLowerCase().replace(/♀/g,'f').replace(/♂/g,'m').replace(/[^a-z0-9]/g,'');
+  return `https://play.pokemonshowdown.com/sprites/dex/${slug}.png`;
+}
+function fillDexList(){
+  const dl = document.getElementById('dexList');
+  dl.innerHTML = DEX.map(d => `<option value="${d.zh}" label="${d.en} · ${eggLabel(d.egg)}"></option>`).join('');
+}
+function renderStats(container, prefix, selected=0){
+  container.innerHTML = STATS.map((s,i)=>`<label class="stat-check"><input type="checkbox" class="${prefix}" data-bit="${i}" ${selected&(1<<i)?'checked':''}>${s.label}</label>`).join('');
+}
+function readStats(prefix){
+  let m=0;
+  document.querySelectorAll('.'+prefix+':checked').forEach(cb => m |= (1 << Number(cb.dataset.bit)));
+  return m;
+}
+function fillNatures(){
+  const mat = document.getElementById('matNature');
+  const tn = document.getElementById('targetNature');
+  const opts = NATURES.map(n => `<option value="${n.zh}">${n.zh}（${n.en}）</option>`).join('');
+  mat.innerHTML = `<option value="">未指定/不参与性格</option>${opts}`;
+  tn.innerHTML = `<option value="">请选择目标性格</option>${opts}`;
+}
+function loadMats(){
+  try { const a=JSON.parse(localStorage.getItem(STORE_KEY)||'[]'); return Array.isArray(a)?a:[]; }
+  catch(e){ return []; }
+}
+let mats = loadMats();
+let editIndex = -1;
+function saveMats(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(mats)); }catch(e){} }
+function loadTarget(){
+  try { const o=JSON.parse(localStorage.getItem(TARGET_KEY)||'{}'); return o && typeof o==='object' ? o : {}; }
+  catch(e){ return {}; }
+}
+function saveTarget(){
+  try{
+    localStorage.setItem(TARGET_KEY, JSON.stringify({
+      name: document.getElementById('targetName').value,
+      stats: readStats('target-stat'),
+      needNature: document.getElementById('needNature').checked,
+      targetNature: document.getElementById('targetNature').value,
+      needHA: document.getElementById('needHA').checked
+    }));
+  }catch(e){}
+}
+
+function updateTargetInfo(){
+  const d = findDex(document.getElementById('targetName').value);
+  document.getElementById('targetInfo').innerHTML = d ? dexText(d) : (document.getElementById('targetName').value.trim()? '未找到该宠物，请从下拉选择' : '输入后显示蛋组');
+  const mask = readStats('target-stat');
+  const needN = document.getElementById('needNature').checked;
+  const tn = document.getElementById('targetNature').value;
+  document.getElementById('targetStatsInfo').textContent = mask ? `目标：${maskLabel(mask)}（${bitCount(mask)} 项）${needN ? ` + 性格${tn?`（${tn}）`:'（未选）'}` : ''}` : '至少勾 1 项';
+  syncStatPriceRows();
+  if(document.getElementById('flowTree')) renderFlow();
+  if(document.getElementById('buyPlan')) renderBuyPlan();
+}
+function updateMatInfo(){
+  const d = findDex(document.getElementById('matName').value);
+  document.getElementById('matInfo').innerHTML = d ? dexText(d) : (document.getElementById('matName').value.trim()? '未找到该宠物，请从下拉选择' : '输入后显示蛋组');
+}
+function updateDexInfo(q){
+  const d = findDex(q);
+  const info = document.getElementById('dexInfo');
+  if(!q.trim()) info.innerHTML='输入宠物名显示蛋组';
+  else info.innerHTML = d ? dexText(d) : '图鉴第 1～649 号未找到该名称，请换中文/英文全名。';
+}
+
+function renderMats(){
+  const wrap = document.getElementById('matList');
+  const summary = document.getElementById('matSummary');
+  if(!mats.length){
+    wrap.innerHTML = '<div class="empty">还没有素材，先在上面录入。</div>';
+    summary.textContent = '共 0 种 / 0 只';
+    return;
+  }
+  const total = mats.reduce((s,m)=>s+(Number(m.count)||0),0);
+  summary.textContent = `共 ${mats.length} 种 / ${total} 只`;
+  wrap.innerHTML = mats.map((m,idx)=>{
+    const d = findDex(m.species);
+    const egg = d ? eggLabel(d.egg) : '';
+    const spr = spriteUrl(m.species);
+    return `<div class="mat-item">
+      <div class="mat-head">
+        ${spr?`<img class="mat-sprite" src="${spr}" alt="${m.species}" loading="lazy" onerror="this.style.visibility='hidden'">`:'<div class="mat-sprite mat-sprite-fallback">?</div>'}
+        <div class="mat-title">
+          <div class="mat-name">${m.species}${m.gender?` <span class="gender-tag">${m.gender}</span>`:''}</div>
+          <div class="mat-egg">${egg?`蛋组：${egg}`:'蛋组未知'}</div>
+        </div>
+      </div>
+      <div class="mat-detail">
+        <span class="tag">${maskLabel(m.mask)}</span>
+        ${m.nature?`<span class="tag nature">${m.nature}</span>`:''}
+        ${m.hidden?'<span class="tag ha">隐藏特性</span>':''}
+        ${m.natureOnly?'<span class="tag nature-only">仅性格手</span>':''}
+        ${m.gender?`<span class="tag">${m.gender}</span>`:''}
+        <span class="mat-count">×${m.count}</span>
+      </div>
+      <div class="mat-actions">
+        <button type="button" class="btn ghost mini mat-edit" data-edit="${idx}">编辑</button>
+        <button type="button" class="btn ghost mini" data-del="${idx}">删除</button>
+      </div>
+    </div>`;
+  }).join('');
+  wrap.querySelectorAll('[data-del]').forEach(btn=>btn.addEventListener('click',()=>{
+    const idx = Number(btn.dataset.del);
+    mats.splice(idx,1);
+    if(editIndex===idx){ resetMatForm(); } else if(editIndex>idx){ editIndex--; }
+    saveMats(); renderMats();
+  }));
+  wrap.querySelectorAll('[data-edit]').forEach(btn=>btn.addEventListener('click',()=>startEdit(Number(btn.dataset.edit))));
+  if(document.getElementById('flowTree')) renderFlow();
+  renderBuyPlan();
+}
+
+function resetMatForm(){
+  editIndex = -1;
+  document.getElementById('matName').value='';
+  document.getElementById('matInfo').innerHTML='';
+  document.getElementById('matCount').value='1';
+  document.querySelectorAll('.mat-stat').forEach(cb=>cb.checked=false);
+  document.getElementById('matNature').value='';
+  document.getElementById('matHA').checked=false;
+  document.getElementById('matNatureOnly').checked=false;
+  document.getElementById('matGender').value='';
+  const addBtn = document.getElementById('addMat');
+  if(addBtn) addBtn.textContent='加入素材列表';
+  const cancel = document.getElementById('cancelEdit');
+  if(cancel) cancel.style.display='none';
+  const hint = document.getElementById('matHint');
+  if(hint) hint.textContent='';
+}
+function startEdit(idx){
+  const m = mats[idx];
+  if(!m) return;
+  editIndex = idx;
+  document.getElementById('matName').value = m.species || '';
+  updateMatInfo();
+  document.getElementById('matCount').value = m.count || 1;
+  document.getElementById('matNature').value = m.nature || '';
+  document.getElementById('matGender').value = m.gender || '';
+  document.getElementById('matHA').checked = !!m.hidden;
+  document.getElementById('matNatureOnly').checked = !!m.natureOnly;
+  document.querySelectorAll('.mat-stat').forEach(cb=>{
+    cb.checked = !!(m.mask & (1 << Number(cb.dataset.bit)));
+  });
+  document.getElementById('addMat').textContent = '保存修改';
+  document.getElementById('cancelEdit').style.display = '';
+  document.getElementById('matHint').textContent = `正在编辑：${m.species}`;
+  document.getElementById('matName').scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+function addMaterial(){
+  const name = document.getElementById('matName').value.trim();
+  const d = findDex(name);
+  const mask = readStats('mat-stat');
+  const count = Math.max(1, parseInt(document.getElementById('matCount').value,10)||1);
+  const nature = document.getElementById('matNature').value;
+  const gender = document.getElementById('matGender').value;
+  const hidden = document.getElementById('matHA').checked;
+  const natureOnly = document.getElementById('matNatureOnly').checked;
+  if(!name){ alert('请填写素材宠物名'); return; }
+  if(!d){ alert('图鉴中没有找到这个宠物名，请从下拉列表选择中文/英文名'); return; }
+  if(!mask){ alert('请至少勾选一个 31 项'); return; }
+  const item = {species:d.zh, mask, count, nature, gender, hidden, natureOnly};
+  if(editIndex >= 0 && mats[editIndex]){
+    mats[editIndex] = item;
+  } else {
+    mats.push(item);
+  }
+  saveMats(); renderMats(); calc();
+  resetMatForm();
+}
+
+function calc(){
+  const t = readStats('target-stat'), k = bitCount(t);
+  const res = document.getElementById('result');
+  renderBuyPlan();
+  if(!k){ res.className='result warn'; res.innerHTML='<h3>结果</h3><div class="big">先勾目标 31 项</div>'; return; }
+  const needNature = document.getElementById('needNature').checked;
+  const needHA = document.getElementById('needHA').checked;
+  const targetNature = document.getElementById('targetNature').value;
+  const targetDex = findDex(document.getElementById('targetName').value);
+  const required = needNature ? (Math.pow(2,k)-1) : weight(k);
+  const isNature = p => needNature && targetNature && p.nature === targetNature;
+  const usableMats = mats.filter(p => isCompatibleMaterial(p, targetDex));
+  const ivMats = usableMats.filter(p => !p.natureOnly);
+  const qualified = ivMats.find(p => (p.mask & t) === t && (!targetDex || p.species === targetDex.zh) && (!needNature || p.nature===targetNature) && (!needHA || isHACarrier(p, targetDex)));
+  const hasHA = usableMats.some(p=>isHACarrier(p, targetDex));
+  const naturePets = usableMats.filter(p=>p.nature===targetNature && targetNature);
+  const hasNature = naturePets.length>0;
+  const natureIVPets = naturePets.filter(p=>!p.natureOnly);
+  const bestNatureV = natureIVPets.length ? Math.max(...natureIVPets.map(p=>bitCount(p.mask & t))) : 0;
+  const everstones = needNature ? Math.max(0, k - bestNatureV) : 0;
+  let usedWeight = 0;
+  for(const p of ivMats){
+    const eff = bitCount(p.mask & t);
+    usedWeight += (isNature(p) ? natureWeight(eff) : weight(eff)) * p.count;
+  }
+  const remaining = Math.max(0, required - usedWeight);
+  const missing = t & ~ivMats.reduce((m,p)=>m|p.mask,0);
+  const mismatch = targetDex ? mats.filter(p=>!isCompatibleMaterial(p,targetDex)).map(p=>`${p.species}（${eggLabel((findDex(p.species)||{}).egg)}）`) : [];
+  let notes=[];
+  if(needNature){
+    if(!targetNature) notes.push('已勾“要性格”，但还没选目标性格。');
+    if(hasNature && !natureIVPets.length && naturePets.every(p=>p.natureOnly)){
+      notes.push(`已有目标性格素材，但勾了“仅性格手”：不计 V，不变之石至少 ${k} 个。`);
+    } else {
+      notes.push(hasNature ? `已有目标性格素材，最高有效 ${bestNatureV}V；不变之石至少 ${everstones} 个。` : `没有目标性格素材：需要目标性格底子；不变之石至少 ${k} 个。`);
+    }
+  }
+  if(needHA) notes.push(hasHA ? '已有目标同种/同进化链的隐藏特性素材。' : '没有同种/同进化链的隐藏特性素材：不同宠物的梦特不能遗传，不能拿同蛋组其他种族的 HA 来凑。');
+  if(targetDex) notes.push(`已按目标蛋组筛选：可用 ${usableMats.length} 条素材记录（个体素材 ${ivMats.length} 条，仅性格手 ${usableMats.length-ivMats.length} 条）${mismatch.length?`，已排除 ${mismatch.length} 条：${[...new Set(mismatch)].join('、')}`:''}。`);
+  else notes.push('未填写可识别的目标宠物，暂未按蛋组筛选素材。');
+  if(qualified){
+    res.className='result ok';
+    res.innerHTML=`<h3>结果</h3><div class="big">0<small>已可直接当目标</small></div>
+      <div class="note">素材列表里已有一只 ${maskLabel(qualified.mask & t)}${needNature?' + 目标性格':''}${needHA?' + 隐藏特性':''} 的宠物满足目标。${notes.join('<br>')}</div>`;
+    return;
+  }
+  if(remaining===0 && !(needHA && !hasHA)){
+    res.className='result ok';
+    res.innerHTML=`<h3>结果</h3><div class="big">0<small>权重够了</small></div>
+      <div class="note">目标权重 ${required}，现有可用权重 ${usedWeight}。多出的 ${Math.max(0,usedWeight-required)} 份可不使用。实际配平还要看每项分布。${notes.join('<br>')}</div>`;
+    return;
+  }
+  const bad = needHA && !hasHA;
+  res.className='result '+(bad?'bad':'warn');
+  res.innerHTML=`<h3>结果</h3><div class="big">${remaining}<small>${remaining?'只 1V 素材缺口':'权重缺口'}</small></div>
+    <div class="note">目标 ${k}V（${maskLabel(t)}），需要权重 ${required}；现有可用权重 ${usedWeight}，还差 ${remaining}。${qualified?'':''}${notes.length?'<br>'+notes.join('<br>'):''}</div>
+    <div class="metrics">
+      <div class="metric"><div class="k">目标权重</div><div class="v">${required}</div></div>
+      <div class="metric"><div class="k">现有可用权重</div><div class="v">${usedWeight}</div></div>
+      <div class="metric"><div class="k">还差</div><div class="v">${remaining}</div></div>
+    </div>`;
+}
+
+function renderPrice(){
+  const active = STATS.filter((s,i)=>readStats('target-stat')&(1<<i));
+  const mPrices = active.map(s=>statPrice(s.key,'m'));
+  const fPrices = active.map(s=>statPrice(s.key,'f'));
+  if(!active.length || mPrices.some(v=>!isFinite(v)) || fPrices.some(v=>!isFinite(v))){
+    document.getElementById('priceResult').innerHTML='<div class="note">先填好目标各项 1V 公/母参考价，这里会自动出表。</div>'; renderBuyPlan(); return;
+  }
+  const m1 = mPrices.reduce((a,b)=>a+b,0)/mPrices.length;
+  const f1 = fPrices.reduce((a,b)=>a+b,0)/fPrices.length;
+  const pp = parseFloat(document.getElementById('pricePower').value)||0;
+  const gf = parseFloat(document.getElementById('priceGender').value)||0;
+  const rows = [];
+  for(let k=1;k<=6;k++){
+    if(k===1){
+      rows.push(`<tr><td>1V（单V）</td><td>${fmt(m1)}</td><td>${fmt(f1)}</td><td>1</td><td>0</td><td>0</td><td>—</td></tr>`);
+    } else {
+      const leaves = Math.pow(2,k-2);
+      const breeds = Math.pow(2,k-1)-1;
+      const powerItems = 2*breeds;
+      const cost = leaves*(m1+f1) + powerItems*pp + breeds*gf;
+      rows.push(`<tr><td>${k}V</td><td>${fmt(cost)}</td><td>${fmt(cost)}</td><td>${leaves}</td><td>${leaves}</td><td>${breeds}</td><td>${powerItems} / ${breeds}</td></tr>`);
+    }
+  }
+  const rowsWithNature = rows.map((r,idx)=>{
+    const k = idx+1;
+    if(k===1) return r.replace('</tr>','<td>—</td></tr>');
+    const breeds = Math.pow(2,k-1)-1;
+    const p = (1 - Math.pow(24/25, breeds))*100;
+    return r.replace('</tr>',`<td>${p.toFixed(1)}%</td></tr>`);
+  });
+  document.getElementById('priceResult').innerHTML=`<div class="table-wrap" style="margin-top:10px"><table class="price-table"><thead><tr><th>目标 V 数</th><th>公成本</th><th>母成本</th><th>需 1V 公</th><th>需 1V 母</th><th>孵蛋次数</th><th>力量 / 性别费</th><th>中间爆性格</th></tr></thead><tbody>${rowsWithNature.join('')}</tbody></table></div>
+  <div class="note">2V 及以上公/母自造价格相同（每代都要一公一母）；本表按目标各项 1V 公/母均价估算，真正的“怎么买最便宜”看下方最省购买方案。表格默认每个中间蛋都付一次性别指定费，不需要可把该项改成 0。<br><b>中间爆性格：</b>按每颗蛋 1/25 随机出目标性格估算，“至少爆一次”的概率只作参考；不买目标性格底子、不带不变石就不能保证性格，爆性格是白赚，不改变上面的基础造价。</div>`;
+  renderBuyPlan();
+}
+const fmt = n => Number.isFinite(n) ? n.toLocaleString('zh-CN',{maximumFractionDigits:2}) : '—';
+
+const STAT_BIT = {}; STATS.forEach((s,i)=>STAT_BIT[s.key]=i);
+const ITEM_NAME = {hp:'力量负重', atk:'力量护腕', def:'力量腰带', spa:'力量镜片', spd:'力量头带', spe:'力量脚环'};
+function flowStats(){
+  const mask = readStats('target-stat');
+  return STATS.filter((_,i)=>mask&(1<<i));
+}
+function statNames(arr){ return arr.map(s=>s.label).join('+'); }
+function permutations(arr){
+  if(arr.length<=1) return [arr.slice()];
+  const out=[];
+  for(let i=0;i<arr.length;i++){
+    const rest=[...arr.slice(0,i),...arr.slice(i+1)];
+    for(const p of permutations(rest)) out.push([arr[i],...p]);
+  }
+  return out;
+}
+function nodeStatsAt(order, level, i){
+  const res = order.slice(0, level-1);
+  res.push(order[i]);
+  return res;
+}
+function nodeMaskAt(order, level, i){
+  let m=0;
+  nodeStatsAt(order,level,i).forEach(s=>m |= (1<<STAT_BIT[s.key]));
+  return m;
+}
+function subtreeLeafCount(level, i){
+  if(level===1) return 1;
+  return subtreeLeafCount(level-1, level-2) + subtreeLeafCount(level-1, i);
+}
+function buildFlowTree(order, level, i, stock){
+  const mask = nodeMaskAt(order, level, i);
+  if((stock[mask]||0)>0){
+    stock[mask]--;
+    const leaves = subtreeLeafCount(level, i);
+    return {level, i, mask, prebuilt:true, leaf:false, children:null, saved:leaves, savedBreeds:leaves-1};
+  }
+  if(level===1){
+    return {level, i, mask, prebuilt:false, leaf:true, children:null, saved:0, savedBreeds:0};
+  }
+  const c1 = buildFlowTree(order, level-1, level-2, stock);
+  const c2 = buildFlowTree(order, level-1, i, stock);
+  return {
+    level, i, mask, prebuilt:false, leaf:false, children:[c1,c2],
+    saved:(c1.saved||0)+(c2.saved||0),
+    savedBreeds:(c1.savedBreeds||0)+(c2.savedBreeds||0)
+  };
+}
+function flowStockBase(targetMask, targetDex){
+  const stock = {};
+  mats.forEach(m=>{
+    if(!m.natureOnly && isCompatibleMaterial(m, targetDex) && m.mask && (m.mask & ~targetMask)===0){
+      stock[m.mask] = (stock[m.mask]||0) + (Number(m.count)||0);
+    }
+  });
+  return stock;
+}
+function bestFlowPlan(stats, targetMask, targetDex){
+  const base = flowStockBase(targetMask, targetDex);
+  let best = null;
+  for(const order of permutations(stats)){
+    const stock = {...base};
+    const tree = buildFlowTree(order, order.length, order.length-1, stock);
+    const score = tree.saved || 0;
+    if(!best || score>best.score){
+      best = {order, tree, stock, base, score};
+    }
+  }
+  return best;
+}
+function breedCountOf(tree){
+  if(!tree || tree.prebuilt) return 0;
+  if(tree.leaf) return 0;
+  return 1 + (tree.children||[]).reduce((s,c)=>s+breedCountOf(c),0);
+}
+function powerItemCountsForTree(tree, order){
+  const counts={};
+  const walk=n=>{
+    if(!n || n.prebuilt || n.leaf) return;
+    const lv=n.level, i=n.i;
+    if(lv>=2){
+      const u1=order[lv-2], u2=order[i];
+      if(u1){ counts[u1.key]=(counts[u1.key]||0)+1; }
+      if(u2){ counts[u2.key]=(counts[u2.key]||0)+1; }
+    }
+    (n.children||[]).forEach(walk);
+  };
+  walk(tree);
+  return counts;
+}
+function statPrice(key, gender){
+  const inp=document.getElementById(`sp-${key}-${gender}`);
+  if(inp && inp.value!=='' && isFinite(parseFloat(inp.value))) return parseFloat(inp.value);
+  return NaN;
+}
+function leafBuyPlan(tree, order){
+  const buys=[]; let missingPrice=false;
+  const getPrice=(s,g)=>{ const v=statPrice(s.key,g); if(!isFinite(v)) missingPrice=true; return v; };
+  const walk=n=>{
+    if(!n || n.prebuilt) return;
+    if(n.leaf){
+      const s=order[n.i], m=getPrice(s,'m'), f=getPrice(s,'f');
+      const g=(isFinite(m)&&isFinite(f)&&f<m)?'母':'公';
+      buys.push({stat:s,gender:g,cost:g==='母'?f:m});
+      return;
+    }
+    if(n.level===2){
+      const c1=n.children&&n.children[0], c2=n.children&&n.children[1];
+      const leaf1=(c1 && !c1.prebuilt && c1.leaf) ? order[c1.i] : null;
+      const leaf2=(c2 && !c2.prebuilt && c2.leaf) ? order[c2.i] : null;
+      if(leaf1 && leaf2){
+        const m1=getPrice(leaf1,'m'), f1=getPrice(leaf1,'f');
+        const m2=getPrice(leaf2,'m'), f2=getPrice(leaf2,'f');
+        const optA=(isFinite(m1)&&isFinite(f2))?m1+f2:Infinity;
+        const optB=(isFinite(f1)&&isFinite(m2))?f1+m2:Infinity;
+        if(optA<=optB){
+          buys.push({stat:leaf1,gender:'公',cost:m1});
+          buys.push({stat:leaf2,gender:'母',cost:f2});
+        } else {
+          buys.push({stat:leaf1,gender:'母',cost:f1});
+          buys.push({stat:leaf2,gender:'公',cost:m2});
+        }
+      } else if(leaf1 || leaf2){
+        const s=leaf1||leaf2;
+        const m=getPrice(s,'m'), f=getPrice(s,'f');
+        const g=(isFinite(m)&&isFinite(f)&&f<m)?'母':'公';
+        buys.push({stat:s,gender:g,cost:g==='母'?f:m});
+      }
+      return;
+    }
+    (n.children||[]).forEach(walk);
+  };
+  walk(tree);
+  return {buys,missingPrice};
+}
+function cheapestFlowPlan(stats, targetMask, targetDex){
+  const base=flowStockBase(targetMask, targetDex);
+  const pp=parseFloat(document.getElementById('pricePower').value)||0;
+  const gf=parseFloat(document.getElementById('priceGender').value)||0;
+  const needNature=document.getElementById('needNature').checked;
+  const targetNature=document.getElementById('targetNature').value;
+  const natureInfo={need:needNature,target:targetNature,missing:false,existing:null,cost:0,buy:false};
+  if(needNature){
+    if(!targetNature){ natureInfo.missing=true; }
+    else {
+      const ex=mats.find(m=>m.nature===targetNature && isCompatibleMaterial(m,targetDex));
+      if(ex){ natureInfo.existing=ex; }
+      else {
+        const pn=document.getElementById('priceNature');
+        const pv=pn?parseFloat(pn.value):NaN;
+        if(isFinite(pv)){ natureInfo.cost=pv; natureInfo.buy=true; }
+        else natureInfo.missing=true;
+      }
+    }
+  }
+  let best=null;
+  for(const order of permutations(stats)){
+    const stock={...base};
+    const tree=buildFlowTree(order, order.length, order.length-1, stock);
+    const lb=leafBuyPlan(tree, order);
+    const leafCost=lb.buys.reduce((s,b)=>s+(isFinite(b.cost)?b.cost:0),0);
+    const breeds=breedCountOf(tree);
+    const powerCounts=powerItemCountsForTree(tree, order);
+    const powerItems=Object.values(powerCounts).reduce((s,n)=>s+n,0);
+    const cost=leafCost + natureInfo.cost + breeds*(2*pp+gf);
+    const saved=tree.saved||0;
+    if(!best || cost<best.cost || (cost===best.cost && saved>best.saved)){
+      best={order,tree,base,stock,buys:lb.buys,cost,leafCost,breeds,powerCounts,powerItems:powerItems||2*breeds,genderFees:breeds*gf,saved,missingPrice:lb.missingPrice,nature:natureInfo};
+    }
+  }
+  return best;
+}
+function renderStatPrices(){
+  const wrap=document.getElementById('statPrices');
+  if(!wrap) return;
+  wrap.innerHTML=STATS.map(s=>`<div class="stat-price-row" data-key="${s.key}">
+    <div class="sp-name">${s.label}</div>
+    <div class="sp-inputs">
+      <div><label for="sp-${s.key}-m">1V 公</label><input type="number" id="sp-${s.key}-m" min="0" step="0.01" placeholder="通用价"></div>
+      <div><label for="sp-${s.key}-f">1V 母</label><input type="number" id="sp-${s.key}-f" min="0" step="0.01" placeholder="通用价"></div>
+    </div>
+  </div>`).join('');
+  wrap.querySelectorAll('input').forEach(inp=>inp.addEventListener('input', renderPrice));
+  syncStatPriceRows();
+}
+function syncStatPriceRows(){
+  const mask=readStats('target-stat');
+  document.querySelectorAll('.stat-price-row').forEach(row=>{
+    const key=row.dataset.key;
+    const idx=STATS.findIndex(s=>s.key===key);
+    row.style.display=(idx>=0 && (mask&(1<<idx)))?'':'none';
+  });
+}
+function renderBuyPlan(){
+  const box=document.getElementById('buyPlan');
+  if(!box) return;
+  const stats=flowStats();
+  if(!stats.length){ box.innerHTML='<div class="buy-plan"><h3>最省购买方案</h3><div class="note">先到上方勾选目标 31 项。</div></div>'; return; }
+  const targetMask=readStats('target-stat');
+  const targetDex=findDex(document.getElementById('targetName').value);
+  const plan=cheapestFlowPlan(stats, targetMask, targetDex);
+  if(!plan){ box.innerHTML='<div class="buy-plan"><div class="note">无法计算。</div></div>'; return; }
+  const groups={};
+  plan.buys.forEach(b=>{ const k=b.stat.key+'-'+b.gender; groups[k]=(groups[k]||0)+1; });
+  const lines=[]; const missing=[]; let leafTotal=0,totalLeafCount=0;
+  stats.forEach(s=>{
+    ['公','母'].forEach(g=>{
+      const cnt=groups[s.key+'-'+g]||0; if(!cnt) return;
+      totalLeafCount+=cnt;
+      const genderKey=g==='公'?'m':'f';
+      const unit=statPrice(s.key,genderKey);
+      if(!isFinite(unit)){ missing.push(`${s.label} 1V ${g}`); return; }
+      leafTotal+=unit*cnt;
+      lines.push(`<div>${s.label} 1V ${g} ×${cnt}：<b>${fmt(unit*cnt)}</b> <span style="color:#667085">（单价 ${fmt(unit)}）</span></div>`);
+    });
+  });
+  const pp=parseFloat(document.getElementById('pricePower').value)||0;
+  const gf=parseFloat(document.getElementById('priceGender').value)||0;
+  const toolCost=plan.breeds*(2*pp+gf);
+  const powerLines=STATS.filter(s=>(plan.powerCounts||{})[s.key]).map(s=>{
+    const cnt=plan.powerCounts[s.key];
+    return `<div>${ITEM_NAME[s.key]}（${s.label}） ×${cnt}：${fmt(cnt*pp)} <span style="color:#667085">（单价 ${fmt(pp)}）</span></div>`;
+  });
+  const totalPowerCount=Object.values(plan.powerCounts||{}).reduce((a,b)=>a+b,0);
+  const orderText=plan.order.map(s=>s.label).join(' → ');
+  let html='<div class="buy-plan"><h3>最省购买方案</h3>';
+  if(!totalLeafCount){
+    html+='<div>现有素材已覆盖当前目标树，<b>还需买 0 只 1V 素材</b>。</div>';
+  } else {
+    html+=`<div>还需买 <b>${totalLeafCount}</b> 只 1V 素材（已分公母）：</div><div class="buy-list">${lines.join('')}</div>`;
+  }
+  if(plan.nature && plan.nature.need){
+    if(plan.nature.existing){
+      html+=`<div>性格手（${plan.nature.target}）：已有 <b>${plan.nature.existing.species||'素材'}</b>，成本 0</div>`;
+    } else if(plan.nature.buy){
+      html+=`<div>性格手（${plan.nature.target}，0V/任意） ×1：<b>${fmt(plan.nature.cost)}</b></div>`;
+    } else {
+      html+='<div style="color:#b42318;margin-top:6px">目标要性格：还没有目标性格素材，也没填“目标性格手参考价”。</div>';
+    }
+  }
+  if(missing.length || (plan.nature && plan.nature.missing)){
+    if(missing.length) html+=`<div style="color:#b42318;margin-top:6px">缺少单项 1V 价格：${missing.join('、')}，填好后才能算最省总价。</div>`;
+  } else {
+    const total=leafTotal+(plan.nature?plan.nature.cost:0)+toolCost;
+    html+=`<div style="margin-top:8px">最省操作顺序：<b>${orderText}</b></div>
+      <div>孵蛋 <b>${plan.breeds}</b> 次 · 力量道具 <b>${plan.powerItems}</b> 个 · 性别指定费 <b>${fmt(plan.genderFees)}</b></div>
+      <div class="buy-list">${powerLines.join('')}</div>
+      <div>力量道具合计：<b>${totalPowerCount}</b> 个 × ${fmt(pp)} = <b>${fmt(totalPowerCount*pp)}</b>（六种力量道具同价）</div>
+      ${document.getElementById('needNature').checked ? '<div style="color:#667085">另需不变之石：保性格链按每代 1 个估算；若已有高 V 目标性格素材可减少。</div>' : ''}
+      <div class="buy-total">预计剩余花费：${fmt(total)}</div>
+      <div style="color:#667085">已用现有素材抵扣；公母按每一对1V一公一母选更便宜的摆法（已存在素材按自由性别处理）。空着单项时使用上方通用公/母价。</div>`;
+  }
+  html+='</div>';
+  box.innerHTML=html;
+}
+function renderFlowSvg(tree, order, natureChain){
+  const leaves=[];
+  const collect=n=>{ if(n.children) n.children.forEach(collect); else leaves.push(n); };
+  collect(tree);
+  const nodeW=180, nodeH=32, padX=20, padY=26, levelGap=230, rowH=38;
+  leaves.forEach((leaf,idx)=>{ leaf._y = padY + idx*rowH + nodeH/2; });
+  const assignY=n=>{
+    if(!n.children) return n._y;
+    const y1=assignY(n.children[0]), y2=assignY(n.children[1]);
+    n._y=(y1+y2)/2; return n._y;
+  };
+  assignY(tree);
+  const xOf = n => padX + (n.level-1)*levelGap;
+  const hasNature=!!(natureChain && natureChain.target);
+  const mainWidth = padX*2 + (order.length-1)*levelGap + nodeW;
+  const finalGap=18, finalW=155;
+  const width = mainWidth + (hasNature ? finalGap+finalW : 0);
+  const mainHeight = padY*2 + leaves.length*rowH;
+  const finalX = mainWidth + finalGap;
+  const finalY = tree._y;
+  const rootX = xOf(tree);
+  const rootRight = rootX + nodeW;
+  let height = mainHeight;
+  let edges='';
+  const drawEdges = n=>{
+    if(!n.children) return;
+    const pX=xOf(n), pY=n._y;
+    const uniques=[order[n.level-2], order[n.i]];
+    n.children.forEach((c,idx)=>{
+      const cX=xOf(c), cY=c._y;
+      edges += `<line class="tree-edge" x1="${cX+nodeW}" y1="${cY}" x2="${pX}" y2="${pY}"/>`;
+      const lx=(cX+nodeW+pX)/2, ly=(cY+pY)/2;
+      edges += `<text class="tree-edge-label" x="${lx}" y="${ly-5}" text-anchor="middle">${uniques[idx].label}</text>`;
+      drawEdges(c);
+    });
+  };
+  drawEdges(tree);
+  const drawNodes = n=>{
+    const x=xOf(n), y=n._y-nodeH/2;
+    const label = `${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
+    const cls = n.prebuilt ? 'tree-node prebuilt' : (n.children?'tree-node':'tree-node leaf');
+    const sub = n.prebuilt ? '已有素材 · 顶替这一支' : (n.children ? (n===tree && hasNature ? '非性格 5V · 自己合成' : '自己合成') : '采购 / 已有 1V');
+    let out = `<g><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" class="${cls}"/><text class="tree-node-label" x="${x+nodeW/2}" y="${y+14}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nodeW/2}" y="${y+26}" text-anchor="middle">${sub}</text></g>`;
+    if(n.children) out += drawNodes(n.children[0])+drawNodes(n.children[1]);
+    return out;
+  };
+  let natureSvg='';
+  if(hasNature){
+    const k=order.length;
+    const target=natureChain.target;
+    const nCount=k; // 0V ... (k-1)V 带性格；最终 kV 带性格是右侧目标节点
+    const nW=Math.min(150, Math.max(92, (mainWidth - padX*2 - 18*(nCount-1))/nCount));
+    const gap=Math.max(10, (mainWidth - padX*2 - nW*nCount)/Math.max(1,nCount-1));
+    const chainW=nW*nCount + gap*(nCount-1);
+    const startX=(mainWidth-chainW)/2;
+    const rowY=mainHeight+48;
+    natureSvg += `<line x1="${padX}" y1="${mainHeight+8}" x2="${width-padX}" y2="${mainHeight+8}" stroke="#d0d5dd" stroke-dasharray="4 4"/>`;
+    natureSvg += `<text x="${padX}" y="${mainHeight+27}" fill="#7a4b00" font-size="12" font-weight="700">保目标性格（${target}）：性格方每代带不变之石；最后一步是 非性格${k}V + 性格${k-1}V → 性格${k}V</text>`;
+    for(let i=0;i<k;i++){
+      const x=startX+i*(nW+gap);
+      let label, sub;
+      if(i===0){
+        label=`0V ${target}性格手`;
+        sub=natureChain.existing ? '已有素材' : '采购：0V/任意';
+      } else {
+        label=`${i}V ${statNames(order.slice(0,i))}带性格`;
+        sub='带不变之石';
+      }
+      natureSvg += `<g><rect x="${x}" y="${rowY}" width="${nW}" height="${nodeH+4}" rx="8" class="tree-node nature"/><text class="tree-node-label" x="${x+nW/2}" y="${rowY+15}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nW/2}" y="${rowY+29}" text-anchor="middle">${sub}</text></g>`;
+      if(i<k-1){
+        const x2=x+nW;
+        const x3=startX+(i+1)*(nW+gap);
+        const mid=(x2+x3)/2, ymid=rowY+nodeH/2+2;
+        natureSvg += `<line x1="${x2}" y1="${ymid}" x2="${x3}" y2="${ymid}" stroke="#d99a00" stroke-width="1.4"/>`;
+        natureSvg += `<text x="${mid}" y="${ymid-16}" text-anchor="middle" fill="#7a4b00" font-size="10">+${i+1}V ${statNames(order.slice(0,i+1))}（${ITEM_NAME[order[i].key]}）</text>`;
+        natureSvg += `<text x="${mid}" y="${ymid+10}" text-anchor="middle" fill="#d99a00" font-size="13">→</text>`;
+      }
+    }
+    const finalMidY=finalY;
+    const finalH=nodeH+8;
+    const finalTop=finalMidY-finalH/2;
+    const chainEndX=startX+(k-1)*(nW+gap)+nW;
+    const chainEndY=rowY+nodeH/2+2;
+    // 非性格5V → 目标5V+性格
+    natureSvg += `<line x1="${rootRight}" y1="${tree._y}" x2="${finalX}" y2="${finalMidY}" stroke="#1677ff" stroke-width="2"/>`;
+    const labelBaseY=Math.max(14, tree._y-nodeH/2-20);
+    natureSvg += `<text x="${(rootRight+finalX)/2}" y="${labelBaseY}" text-anchor="middle" fill="#1677ff" font-size="11">非性格${k}V</text>`;
+    natureSvg += `<text x="${(rootRight+finalX)/2}" y="${labelBaseY+13}" text-anchor="middle" fill="#1677ff" font-size="10">力量道具锁${order[k-1].label}</text>`;
+    // 性格(k-1)V → 目标5V+性格
+    const bendX=Math.min(finalX-24, chainEndX+42);
+    natureSvg += `<path d="M ${chainEndX} ${chainEndY} L ${bendX} ${chainEndY} L ${bendX} ${finalMidY+nodeH/2+34} L ${finalX} ${finalMidY}" fill="none" stroke="#d99a00" stroke-width="2"/>`;
+    natureSvg += `<text x="${bendX+8}" y="${finalMidY+nodeH/2+42}" fill="#7a4b00" font-size="11">${k-1}V带性格 + 不变之石</text>`;
+    natureSvg += `<g><rect x="${finalX}" y="${finalTop}" width="${finalW}" height="${finalH}" rx="9" class="tree-node final"/><text class="tree-node-label" x="${finalX+finalW/2}" y="${finalTop+15}" text-anchor="middle">${k}V+性格</text><text class="tree-node-sub" x="${finalX+finalW/2}" y="${finalTop+29}" text-anchor="middle">目标：${statNames(order)}</text></g>`;
+    height = rowY + nodeH + 34;
+  }
+  return `<div class="tree-scroll"><svg class="tree-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="孵蛋树状图">${edges}${drawNodes(tree)}${natureSvg}</svg></div>`;
+}
+function flowInvHtml(plan, targetMask, targetDex){
+  const used=[], left=[];
+  Object.keys(plan.base).forEach(k=>{
+    const total=plan.base[k], rem=plan.stock[k]||0;
+    if(total>rem) used.push(`${maskLabel(Number(k))} × ${total-rem}`);
+    if(rem>0) left.push(`${maskLabel(Number(k))} × ${rem}`);
+  });
+  const out = mats.filter(m=>!m.natureOnly && (m.mask & ~targetMask)!==0).map(m=>`${m.species}（${maskLabel(m.mask)}）×${m.count}`);
+  const natureOnlyOut = mats.filter(m=>m.natureOnly).map(m=>`${m.species}（${maskLabel(m.mask)}）×${m.count}`);
+  const eggOut = targetDex ? mats.filter(m=>!isCompatibleMaterial(m,targetDex)).map(m=>`${m.species}（${eggLabel((findDex(m.species)||{}).egg)}）`) : [];
+  let html = `<b>你的素材列表如何进入这棵树：</b>同一 31 项组合的素材直接替换对应节点（橙色），整支子树就不用从 1V 重新合成。`;
+  html += used.length ? `已顶替：${used.join('、')}。` : '当前没有可匹配当前目标树的库存素材。';
+  if(left.length) html += `<br>未使用（多出来 / 当前树没匹配上）：${left.join('、')}。`;
+  if(out.length) html += `<br>含非目标 31 项的素材未纳入这棵树：${out.join('、')}。`;
+  if(natureOnlyOut.length) html += `<br>仅性格手（不参与树状图个体计算）：${natureOnlyOut.join('、')}。`;
+  if(targetDex) html += `<br>已按目标蛋组筛选${eggOut.length?`，不同蛋组未纳入：${[...new Set(eggOut)].join('、')}`:'：素材蛋组均匹配'}。`;
+  else html += '<br>未填写可识别的目标宠物，暂未按蛋组筛选素材。';
+  return html;
+}
+function renderFlow(){
+  const stats = flowStats();
+  const sub = document.getElementById('flowSub');
+  const tree = document.getElementById('flowTree');
+  const inv = document.getElementById('flowInventory');
+  const natureDiv = document.getElementById('flowNature');
+  const natureNote = document.getElementById('flowNatureNote');
+  if(!stats.length){
+    sub.textContent = '先到“素材 / 造价计算”里勾选目标 31 项。';
+    tree.innerHTML = '<div class="empty">未选择目标 31 项</div>';
+    inv.innerHTML = '';
+    natureDiv.innerHTML = '';
+    natureNote.textContent = '先选择目标 31 项。';
+    return;
+  }
+  const targetMask = readStats('target-stat');
+  const targetDex = findDex(document.getElementById('targetName').value);
+  const plan = bestFlowPlan(stats, targetMask, targetDex);
+  const order = plan.order;
+  const k = order.length;
+  const totalLeaves = Math.pow(2,k-1);
+  const fullBreeds = totalLeaves-1;
+  const needNature = document.getElementById('needNature').checked;
+  const targetNature = document.getElementById('targetNature').value;
+  const natureText = needNature ? ` + 性格（${targetNature || '未选择'}）` : '';
+  const flowTitle = document.getElementById('flowTitle');
+  if(flowTitle) flowTitle.textContent = needNature ? '孵蛋流程图 · 保目标性格（31 项 + 性格）' : '孵蛋流程图 · 不保性格（只保 31 项）';
+  sub.innerHTML = `当前目标：<b>${k}V（${statNames(order)}）${natureText}</b> · 全部从 1V 自造需 <b>${totalLeaves}</b> 只 1V、孵蛋 <b>${fullBreeds}</b> 次` +
+    (plan.score ? ` · 已用你的素材顶替 <b>${plan.score}</b> 个 1V 叶、省 <b>${plan.tree.savedBreeds}</b> 次孵蛋（橙色节点）` : ' · 树里暂时没用上你的库存素材（橙色节点）');
+  const natureEx = targetNature ? mats.find(m=>m.nature===targetNature && isCompatibleMaterial(m,targetDex)) : null;
+  tree.innerHTML = renderFlowSvg(plan.tree, order, needNature && targetNature ? {target:targetNature, existing:natureEx} : null);
+  inv.innerHTML = flowInvHtml(plan, targetMask, targetDex);
+  if(!needNature){
+    natureNote.textContent = '上方未勾“目标要性格”。勾选并选择目标性格后，这里显示带不变之石的保性格链。';
+    natureDiv.innerHTML = '<div class="empty">目标不需要性格时，只走左边的不保性格树。</div>';
+    return;
+  }
+  const nName = targetNature || '（未选择目标性格）';
+  const natureSource = !targetNature
+    ? '尚未选择目标性格。'
+    : (natureEx
+      ? `性格手：已有 <b>${natureEx.species||'素材'}</b>（${targetNature}）可直接使用，成本 0。`
+      : `性格手：暂无目标性格素材；购买方案按“0V/任意 V 性格手 ×1”计价。也可用中间孵蛋随机爆出目标性格替代。`);
+  natureNote.innerHTML = `目标性格：<b>${nName}</b>。${natureSource}<br>性格方每代带 <span class="item-badge">不变之石</span>；另一方带对应力量道具锁新项。带不变之石的一方不能再带力量道具。<br>中间任意一颗蛋随机爆出目标性格时，可把它直接当性格方，从它当前 V 继续下面的链，省掉前面的步骤。`;
+  const steps = [];
+  for(let i=0;i<k;i++){
+    if(i===0){
+      steps.push(`<div class="flow-step"><span class="num">0</span>0V ${nName}底子（不变之石） + 1V ${order[0].label}（${ITEM_NAME[order[0].key]}） <span class="flow-arrow">→</span> <span class="res">1V ${order[0].label} 带性格</span></div>`);
+    } else {
+      const current = order.slice(0,i);
+      const other = order.slice(0,i+1);
+      const newStat = order[i];
+      steps.push(`<div class="flow-step"><span class="num">${i}</span>${statNames(current)}带性格（不变之石） + ${i+1}V ${statNames(other)}（${ITEM_NAME[newStat.key]}） <span class="flow-arrow">→</span> <span class="res">${i+1}V ${statNames(other)} 带性格</span></div>`);
+    }
+  }
+  natureDiv.innerHTML = `<div class="flow-chain">${steps.join('')}</div>`;
+}
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+  document.getElementById('panel-calc').classList.toggle('panel-hidden', name!=='calc');
+  document.getElementById('panel-flow').classList.toggle('panel-hidden', name!=='flow');
+  if(name==='flow') renderFlow();
+}
+
+function init(){
+  fillDexList(); fillNatures(); renderStatPrices();
+  renderStats(document.getElementById('targetStats'),'target-stat', (1<<0)|(1<<2)|(1<<3)|(1<<4)|(1<<5));
+  renderStats(document.getElementById('matStats'),'mat-stat',0);
+  const savedTarget = loadTarget();
+  if(typeof savedTarget.name === 'string') document.getElementById('targetName').value = savedTarget.name;
+  if(typeof savedTarget.stats === 'number'){
+    document.querySelectorAll('.target-stat').forEach(cb=>{
+      cb.checked = !!(savedTarget.stats & (1<<Number(cb.dataset.bit)));
+    });
+  }
+  document.getElementById('needNature').checked = !!savedTarget.needNature;
+  document.getElementById('targetNature').value = savedTarget.targetNature || '';
+  document.getElementById('targetNature').disabled = !savedTarget.needNature;
+  document.getElementById('needHA').checked = !!savedTarget.needHA;
+  document.getElementById('needNature').addEventListener('change', e=>{
+    document.getElementById('targetNature').disabled=!e.target.checked;
+    saveTarget(); renderFlow();
+  });
+  document.getElementById('needHA').addEventListener('change', saveTarget);
+  document.getElementById('targetNature').addEventListener('change', ()=>{ saveTarget(); renderFlow(); });
+  document.querySelectorAll('.target-stat').forEach(cb=>cb.addEventListener('change', ()=>{ saveTarget(); updateTargetInfo(); }));
+  document.getElementById('targetName').addEventListener('input', ()=>{ saveTarget(); updateTargetInfo(); });
+  document.getElementById('matName').addEventListener('input', updateMatInfo);
+  document.getElementById('dexSearch').addEventListener('input', e=>updateDexInfo(e.target.value));
+  document.getElementById('addMat').addEventListener('click', addMaterial);
+  document.getElementById('clearMats').addEventListener('click', ()=>{ if(mats.length && confirm('清空全部素材？')){ mats=[]; saveMats(); resetMatForm(); renderMats(); } });
+  document.getElementById('cancelEdit').addEventListener('click', resetMatForm);
+  document.getElementById('calcBtn').addEventListener('click', calc);
+  ['pricePower','priceGender','priceNature'].forEach(id=>document.getElementById(id).addEventListener('input', renderPrice));
+  document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click', ()=>switchTab(btn.dataset.tab)));
+  updateTargetInfo(); updateMatInfo(); updateDexInfo(''); renderMats(); renderPrice(); renderFlow();
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
