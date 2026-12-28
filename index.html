@@ -147,6 +147,9 @@
    .batch-first-item select{height:30px;padding:4px 6px;font-size:12px}
    .batch-first-item.random-first{border-color:#16a34a;background:#f0fdf4}
    .batch-first-item.random-first label{color:#166534}
+   .batch-first-item.auto-locked{border-color:#7c3aed;background:#faf5ff}
+   .batch-first-item.auto-locked label{color:#5b21b6}
+   .batch-first-item.auto-locked select{opacity:.78;cursor:not-allowed;color:#5b21b6}
    .batch-table tr.batch-row-random td{background:#f0fdf4}
    .batch-table tr.batch-row-locked td{background:#faf5ff}
    .batch-legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 3px;font-size:11px;color:#475467}
@@ -843,11 +846,38 @@ function leafBuyPlan(tree, order){
 function batchScheduleForTree(tree, order, parallel, randomFirst){
   const tasks=[];
   let seq=0;
+  const role=new Map();
+  const pairMap=new Map();
+  const collectPairs=n=>{
+    if(!n || n.prebuilt) return;
+    if(n.level===3 && n.children && n.children.length===2){
+      const c1=n.children[0], c2=n.children[1];
+      const e1=!!c1 && !c1.prebuilt && c1.level===2;
+      const e2=!!c2 && !c2.prebuilt && c2.level===2;
+      if(e1 || e2){
+        const randomNode=e1?c1:c2;
+        const partnerNode=e1?c2:c1;
+        role.set(randomNode,'random');
+        if(partnerNode && !partnerNode.prebuilt && partnerNode.level===2) role.set(partnerNode,'locked');
+        pairMap.set(randomNode,partnerNode);
+      }
+    }
+    (n.children||[]).forEach(collectPairs);
+  };
+  collectPairs(tree);
+  if(tree.level===2 && !tree.prebuilt){
+    role.set(tree,'random');
+    pairMap.set(tree,null);
+  }
   const walk=n=>{
     if(!n || n.prebuilt || n.leaf) return 0;
     const childReady=(n.children||[]).map(walk);
-    const ready=1+Math.max(0,...(childReady.length?childReady:[0]));
-    tasks.push({node:n, ready, seq:seq++});
+    let ready=1+Math.max(0,...(childReady.length?childReady:[0]));
+    if(n.level===2 && randomFirst){
+      if(role.get(n)==='random') ready=0;
+      else if(role.get(n)==='locked') ready=1;
+    }
+    tasks.push({node:n, ready, seq:seq++, random: randomFirst && role.get(n)==='random'});
     return ready;
   };
   walk(tree);
@@ -858,13 +888,21 @@ function batchScheduleForTree(tree, order, parallel, randomFirst){
     const arr=groups[ready].sort((a,b)=>a.node.level-b.node.level || a.seq-b.seq);
     for(let i=0;i<arr.length;i+=parallel){
       const chunk=arr.slice(i,i+parallel);
-      batches.push({ready, tasks:chunk, random: batches.length===0 && randomFirst});
+      batches.push({ready, tasks:chunk, random: chunk.length>0 && chunk.every(t=>t.random)});
     }
   });
-  const firstTasks=(batches.length && batches[0].random)?batches[0].tasks:[];
-  tasks.forEach(t=>{ t.random = firstTasks.includes(t); });
+  const firstTasks=tasks.filter(t=>t.random);
+  const pairs=[];
+  if(randomFirst){
+    pairMap.forEach((partnerNode,randomNode)=>{
+      if(role.get(randomNode)!=='random') return;
+      const randomTask=tasks.find(t=>t.node===randomNode);
+      if(!randomTask) return;
+      pairs.push({randomNode, partnerNode, randomTask, partnerTask: partnerNode?tasks.find(t=>t.node===partnerNode)||null:null});
+    });
+  }
   return {
-    tasks, batches, firstTasks,
+    tasks, batches, firstTasks, pairs,
     firstCount: firstTasks.length,
     total: tasks.length,
     lockedCount: tasks.filter(t=>!t.random).length
@@ -1033,8 +1071,9 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
     });
   };
   drawEdges(tree);
-  const randomNodes = new Set((batchInfo?.batches||[]).filter(b=>b.random).flatMap(b=>b.tasks.map(t=>t.node)));
+  const randomNodes = new Set((batchInfo?.firstTasks||[]).map(t=>t.node));
   const lockedNodes = new Set((batchInfo?.tasks||[]).filter(t=>!t.random).map(t=>t.node));
+  const autoPartners = new Set((batchInfo?.pairs||[]).map(p=>p.partnerNode).filter(Boolean));
   const drawNodes = n=>{
     const x=xOf(n), y=n._y-nodeH/2;
     const label = `${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
@@ -1045,8 +1084,21 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
     }
     let sub = n.prebuilt ? '已有素材 · 顶替这一支' : (n.children ? (n===tree && hasNature ? '非性格 5V · 自己合成' : '自己合成') : '采购 / 已有 1V');
     if(!n.prebuilt && n.children){
-      if(randomNodes.has(n)) sub = '首批随机性别 · 孵化后填写';
-      else if(lockedNodes.has(n)) sub = n===tree && hasNature ? '锁性别 · 非性格 5V' : '锁性别 · 自己合成';
+      if(randomNodes.has(n)){
+        const g=batchInfo?.firstGenderByNode?.get(n);
+        sub = `① 随机性别 · ${g?`已填${g}`:'孵化后填写'}`;
+      } else if(lockedNodes.has(n)){
+        if(n.level===2 && autoPartners.has(n)){
+          const g=batchInfo?.autoGenderByNode?.get(n);
+          sub = `② 自动锁性别 · ${g||'待1号填写'}`;
+        } else {
+          sub = n===tree && hasNature ? '锁性别 · 非性格 5V' : '锁性别 · 自己合成';
+        }
+      }
+    }
+    if(n.prebuilt && autoPartners.has(n)){
+      const g=batchInfo?.autoGenderByNode?.get(n);
+      sub = `已有素材 · ② 自动锁性别 · ${g||'待1号填写'}`;
     }
     let out = `<g><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" class="${cls}"/><text class="tree-node-label" x="${x+nodeW/2}" y="${y+14}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nodeW/2}" y="${y+26}" text-anchor="middle">${sub}</text></g>`;
     if(n.children) out += drawNodes(n.children[0])+drawNodes(n.children[1]);
@@ -1130,7 +1182,15 @@ function renderFlowBatches(plan, order, batchInfo, bs){
   const firstRows = batchInfo.firstTasks.map((t,i)=>{
     const label = `${t.node.level}V ${statNames(nodeStatsAt(order,t.node.level,t.node.i))}`;
     const val = firstBatchGenders[i] || '';
-    return `<div class="batch-first-item random-first"><label>${label} #${i+1} · 随机</label><select data-first-idx="${i}"><option value="">孵化后选择性别</option><option value="公"${val==='公'?' selected':''}>公</option><option value="母"${val==='母'?' selected':''}>母</option></select></div>`;
+    return `<div class="batch-first-item random-first"><label>① ${label} #${i+1} · 随机</label><select data-first-idx="${i}"><option value="">孵化后选择性别</option><option value="公"${val==='公'?' selected':''}>公</option><option value="母"${val==='母'?' selected':''}>母</option></select></div>`;
+  }).join('');
+  const autoRows = (batchInfo.pairs||[]).map(p=>{
+    if(!p.partnerNode) return '';
+    const idx=batchInfo.firstTasks.indexOf(p.randomTask);
+    const g=firstBatchGenders[idx]||'';
+    const auto=g?(g==='公'?'母':'公'):'待1号填写';
+    const label=`${p.partnerNode.level}V ${statNames(nodeStatsAt(order,p.partnerNode.level,p.partnerNode.i))}`;
+    return `<div class="batch-first-item auto-locked"><label>② ${label} · 自动锁</label><select disabled><option>${auto}</option></select><div style="font-size:11px;color:#5b21b6;margin-top:3px">${p.partnerNode.prebuilt?'已有素材 · ':''}${g?`①填${g} → 自动${auto}`:'填好①后自动'}</div></div>`;
   }).join('');
   const rows = batchInfo.batches.map((b,idx)=>{
     const names = b.tasks.map(t=>`${t.node.level}V ${statNames(nodeStatsAt(order,t.node.level,t.node.i))}`);
@@ -1155,8 +1215,8 @@ function renderFlowBatches(plan, order, batchInfo, bs){
     <div class="batch-summary">共 <b>${batchInfo.total}</b> 个蛋，依赖分 <b>${batchInfo.batches.length}</b> 批；最多同时孵 <b>${bs.parallel}</b> 个。${bs.randomFirst?`第一批 <b>${batchInfo.firstCount}</b> 个可随机性别（孵化后填实际性别），其余 <b>${batchInfo.lockedCount}</b> 个锁性别。`:`所有 <b>${batchInfo.total}</b> 个蛋锁性别。`}</div>
     <div class="batch-legend"><span><span class="dot random"></span>随机性别（首批·绿色）</span><span><span class="dot locked"></span>锁性别（其余·紫色）</span><span><span class="dot" style="background:#f59e0b"></span>已有素材（橙色）</span></div>
     ${batchInfo.batches.length?`<div class="table-wrap batch-table"><table class="price-table"><thead><tr><th>批次</th><th>层级</th><th>蛋数</th><th>性别策略</th><th>内容</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
-    ${batchInfo.firstTasks.length?`<div style="margin-top:8px"><b>第一批实际性别登记（孵化后填写）</b> <span style="color:#667085">公 ${male} / 母 ${female} / 未填 ${unknown}</span><div class="batch-first-list">${firstRows}</div>${conflictText}</div>`:''}
-    <div style="color:#667085;margin-top:6px">${bs.randomFirst?'首批随机性别不计性别指定费，录入实际性别后用于下一步配对；后续批次默认锁性别。':'当前关闭了首批随机性别，所有批次都按锁性别计费。'}${document.getElementById('needNature').checked?' 性格链另有额外步骤，尚未并入此主树批次数。':''}</div>
+    ${batchInfo.firstTasks.length?`<div style="margin-top:8px"><b>① 随机蛋填写实际性别（孵化后填写）</b> <span style="color:#667085">公 ${male} / 母 ${female} / 未填 ${unknown}</span><div class="batch-first-list">${firstRows}</div>${autoRows?`<div style="margin-top:8px"><b>② 配对锁定（根据①自动填写，不用手选）</b><div class="batch-first-list">${autoRows}</div></div>`:''}${conflictText}</div>`:''}
+    <div style="color:#667085;margin-top:6px">${bs.randomFirst?'① 随机性别不计性别指定费；② 自动锁成相反性别；后续批次默认锁性别。':'当前关闭了首批随机性别，所有批次都按锁性别计费。'}${document.getElementById('needNature').checked?' 性格链另有额外步骤，尚未并入此主树批次数。':''}</div>
   </div>`;
 }
 function renderFlow(){
@@ -1190,6 +1250,14 @@ function renderFlow(){
   const flowTitle = document.getElementById('flowTitle');
   if(flowTitle) flowTitle.textContent = needNature ? '孵蛋流程图 · 保目标性格（31 项 + 性格）' : '孵蛋流程图 · 不保性格（只保 31 项）';
   const batchInfo = batchScheduleForTree(plan.tree, order, bs.parallel, bs.randomFirst);
+  ensureFirstBatchGenders(batchInfo.firstTasks.length);
+  batchInfo.firstGenderByNode = new Map(batchInfo.firstTasks.map((t,i)=>[t.node, firstBatchGenders[i]||'']));
+  batchInfo.autoGenderByNode = new Map();
+  batchInfo.pairs.forEach(p=>{
+    const idx=batchInfo.firstTasks.indexOf(p.randomTask);
+    const g=firstBatchGenders[idx]||'';
+    if(g && p.partnerNode) batchInfo.autoGenderByNode.set(p.partnerNode, g==='公'?'母':'公');
+  });
   sub.innerHTML = `当前目标：<b>${k}V（${statNames(order)}）${natureText}</b> · 全部从 1V 自造需 <b>${totalLeaves}</b> 只 1V、孵蛋 <b>${fullBreeds}</b> 次` +
     (plan.score ? ` · 已用你的素材顶替 <b>${plan.score}</b> 个 1V 叶、省 <b>${plan.tree.savedBreeds}</b> 次孵蛋（橙色节点）` : ' · 树里暂时没用上你的库存素材（橙色节点）') +
     ` · 当前树 ${batchInfo.total} 个蛋，按 ${bs.parallel} 蛋并行约 <b>${batchInfo.batches.length}</b> 批`;
