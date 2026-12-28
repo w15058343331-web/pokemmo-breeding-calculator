@@ -152,10 +152,12 @@
    .batch-first-item.auto-locked select{opacity:.78;cursor:not-allowed;color:#5b21b6}
    .batch-table tr.batch-row-random td{background:#f0fdf4}
    .batch-table tr.batch-row-locked td{background:#faf5ff}
+   .batch-table tr.batch-row-final td{background:#eff6ff}
    .batch-legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 3px;font-size:11px;color:#475467}
    .batch-legend .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
    .batch-legend .dot.random{background:#16a34a}
    .batch-legend .dot.locked{background:#7c3aed}
+   .batch-legend .dot.final{background:#1677ff}
   @media(max-width:800px){.layout{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.metrics{grid-template-columns:1fr;gap:6px}}
 </style>
 </head>
@@ -292,7 +294,7 @@
         <div class="section-sub" id="flowSub"></div>
         <div class="batch-controls" style="margin-top:10px">
           <div><label for="parallelEggs">同时孵蛋数（最多 8）</label><input id="parallelEggs" type="number" min="1" max="8" step="1" value="8"></div>
-          <label class="check-line"><input id="firstBatchRandom" type="checkbox" checked> 第一批随机性别（孵化后填实际性别；其余批次锁性别）</label>
+          <label class="check-line"><input id="firstBatchRandom" type="checkbox" checked> 2V、3V 每对第 1 只随机性别（孵化后填实际性别；第 2 只自动锁相反性别）</label>
         </div>
         <div id="flowBatches"></div>
         <div class="tree-legend"><span><i class="legend-dot pre"></i>橙色 = 你素材列表里已有、已直接顶替这一支</span><span><i class="legend-dot"></i>蓝色 = 需要自己合成</span><span>边上紫字 = 这一方亲本要锁的 31 项（对应力量道具）</span></div>
@@ -688,9 +690,8 @@ function renderPrice(){
       const leaves = Math.pow(2,k-2);
       const breeds = Math.pow(2,k-1)-1;
       const powerItems = 2*breeds;
-      const lv2 = Math.pow(2,k-2);
-      const firstRandom = bs.randomFirst ? Math.min(bs.parallel, lv2) : 0;
-      const locked = breeds - firstRandom;
+      const genderCounts = batchGenderTotalsForTarget(k);
+      const locked = bs.randomFirst ? genderCounts.locked : Math.max(0, breeds-1);
       const cost = leaves*(m1+f1) + powerItems*pp + locked*gf;
       rows.push(`<tr><td>${k}V</td><td>${fmt(cost)}</td><td>${fmt(cost)}</td><td>${leaves}</td><td>${leaves}</td><td>${breeds}</td><td>${powerItems} / ${locked}</td></tr>`);
     }
@@ -703,7 +704,7 @@ function renderPrice(){
     return r.replace('</tr>',`<td>${p.toFixed(1)}%</td></tr>`);
   });
   document.getElementById('priceResult').innerHTML=`<div class="table-wrap" style="margin-top:10px"><table class="price-table"><thead><tr><th>目标 V 数</th><th>公成本</th><th>母成本</th><th>需 1V 公</th><th>需 1V 母</th><th>孵蛋次数</th><th>力量 / 锁性别</th><th>中间爆性格</th></tr></thead><tbody>${rowsWithNature.join('')}</tbody></table></div>
-  <div class="note">2V 及以上公/母自造价格相同（每代都要一公一母）；本表按目标各项 1V 公/母均价估算，真正的“怎么买最便宜”看下方最省购买方案。<br><b>批次：</b>当前按最多同时孵 ${bs.parallel} 个蛋计算${bs.randomFirst?`，第一批 ${Math.min(bs.parallel, 1<<Math.max(0,active.length-2))} 个蛋随机性别免性别费，其余锁性别`:'，所有中间蛋锁性别'}；表格“力量 / 锁性别”列即力量道具数 / 需要锁性别的蛋数。不需要性别费可把该项改成 0。<br><b>中间爆性格：</b>按每颗蛋 1/25 随机出目标性格估算，“至少爆一次”的概率只作参考；不买目标性格底子、不带不变石就不能保证性格，爆性格是白赚，不改变上面的基础造价。</div>`;
+  <div class="note">2V 及以上公/母自造价格相同（每代都要一公一母）；本表按目标各项 1V 公/母均价估算，真正的“怎么买最便宜”看下方最省购买方案。<br><b>批次：</b>当前按最多同时孵 ${bs.parallel} 个蛋计算；${bs.randomFirst?`2V、3V 每对第 1 只随机（孵化后填实际性别，免性别费），第 2 只自动锁相反性别；4V 及以上的中间蛋锁性别`:'随机已关闭，所有非最终蛋锁性别'}，最终目标不锁性别。表格“力量 / 锁性别”列即力量道具数 / 需要锁性别的蛋数。不需要性别费可把该项改成 0。<br><b>中间爆性格：</b>按每颗蛋 1/25 随机出目标性格估算，“至少爆一次”的概率只作参考；不买目标性格底子、不带不变石就不能保证性格，爆性格是白赚，不改变上面的基础造价。</div>`;
   renderBuyPlan();
 }
 const fmt = n => Number.isFinite(n) ? n.toLocaleString('zh-CN',{maximumFractionDigits:2}) : '—';
@@ -843,41 +844,59 @@ function leafBuyPlan(tree, order){
   walk(tree);
   return {buys,missingPrice};
 }
+const RANDOM_PAIR_CHILD_LEVELS = new Set([2,3]);
+function batchGenderTotalsForTarget(k){
+  let random=0, locked=0;
+  for(let childLevel=2; childLevel<=k-1; childLevel++){
+    const pairs=Math.pow(2,k-childLevel-1);
+    if(RANDOM_PAIR_CHILD_LEVELS.has(childLevel)){ random+=pairs; locked+=pairs; }
+    else locked+=pairs*2;
+  }
+  return {random, locked, final:k>=2?1:0};
+}
 function batchScheduleForTree(tree, order, parallel, randomFirst){
   const tasks=[];
   let seq=0;
   const role=new Map();
   const pairMap=new Map();
+  const randomForLocked=new Map();
   const collectPairs=n=>{
     if(!n || n.prebuilt) return;
-    if(n.level===3 && n.children && n.children.length===2){
+    if(n.children && n.children.length===2){
       const c1=n.children[0], c2=n.children[1];
-      const e1=!!c1 && !c1.prebuilt && c1.level===2;
-      const e2=!!c2 && !c2.prebuilt && c2.level===2;
-      if(e1 || e2){
+      const e1=!!c1 && !c1.prebuilt && !c1.leaf;
+      const e2=!!c2 && !c2.prebuilt && !c2.leaf;
+      const canRandom = RANDOM_PAIR_CHILD_LEVELS.has(n.level-1);
+      if(randomFirst && canRandom && (e1 || e2)){
         const randomNode=e1?c1:c2;
         const partnerNode=e1?c2:c1;
         role.set(randomNode,'random');
-        if(partnerNode && !partnerNode.prebuilt && partnerNode.level===2) role.set(partnerNode,'locked');
+        if(partnerNode && !partnerNode.prebuilt && !partnerNode.leaf){
+          role.set(partnerNode,'locked');
+          randomForLocked.set(partnerNode,randomNode);
+        }
         pairMap.set(randomNode,partnerNode);
+      } else if(!randomFirst){
+        if(e1) role.set(c1,'locked');
+        if(e2) role.set(c2,'locked');
       }
     }
     (n.children||[]).forEach(collectPairs);
   };
   collectPairs(tree);
-  if(tree.level===2 && !tree.prebuilt){
-    role.set(tree,'random');
-    pairMap.set(tree,null);
-  }
+  if(!tree.prebuilt && !tree.leaf) role.set(tree,'final');
   const walk=n=>{
-    if(!n || n.prebuilt || n.leaf) return 0;
-    const childReady=(n.children||[]).map(walk);
-    let ready=1+Math.max(0,...(childReady.length?childReady:[0]));
-    if(n.level===2 && randomFirst){
-      if(role.get(n)==='random') ready=0;
-      else if(role.get(n)==='locked') ready=1;
+    if(!n || n.prebuilt || n.leaf) return null;
+    const childReady=(n.children||[]).map(walk).filter(v=>v!==null);
+    const baseReady=childReady.length?1+Math.max(...childReady):0;
+    const r=role.get(n)||'locked';
+    let ready=baseReady;
+    if(r==='locked' && randomFirst){
+      const partner=randomForLocked.get(n);
+      const partnerTask=partner?tasks.find(t=>t.node===partner):null;
+      if(partnerTask) ready=Math.max(ready,partnerTask.ready+1);
     }
-    tasks.push({node:n, ready, seq:seq++, random: randomFirst && role.get(n)==='random'});
+    tasks.push({node:n, ready, seq:seq++, random: r==='random', locked: r==='locked', final: r==='final'});
     return ready;
   };
   walk(tree);
@@ -888,10 +907,15 @@ function batchScheduleForTree(tree, order, parallel, randomFirst){
     const arr=groups[ready].sort((a,b)=>a.node.level-b.node.level || a.seq-b.seq);
     for(let i=0;i<arr.length;i+=parallel){
       const chunk=arr.slice(i,i+parallel);
-      batches.push({ready, tasks:chunk, random: chunk.length>0 && chunk.every(t=>t.random)});
+      batches.push({
+        ready, tasks:chunk,
+        random: chunk.length>0 && chunk.every(t=>t.random),
+        locked: chunk.length>0 && chunk.every(t=>t.locked),
+        final: chunk.length>0 && chunk.every(t=>t.final)
+      });
     }
   });
-  const firstTasks=tasks.filter(t=>t.random);
+  const firstTasks=tasks.filter(t=>t.random).sort((a,b)=>a.node.level-b.node.level || a.seq-b.seq);
   const pairs=[];
   if(randomFirst){
     pairMap.forEach((partnerNode,randomNode)=>{
@@ -900,12 +924,14 @@ function batchScheduleForTree(tree, order, parallel, randomFirst){
       if(!randomTask) return;
       pairs.push({randomNode, partnerNode, randomTask, partnerTask: partnerNode?tasks.find(t=>t.node===partnerNode)||null:null});
     });
+    pairs.sort((a,b)=>a.randomTask.node.level-b.randomTask.node.level || a.randomTask.seq-b.randomTask.seq);
   }
   return {
     tasks, batches, firstTasks, pairs,
     firstCount: firstTasks.length,
     total: tasks.length,
-    lockedCount: tasks.filter(t=>!t.random).length
+    lockedCount: tasks.filter(t=>t.locked).length,
+    finalCount: tasks.filter(t=>t.final).length
   };
 }
 function cheapestFlowPlan(stats, targetMask, targetDex){
@@ -1024,7 +1050,7 @@ function renderBuyPlan(){
     const total=leafTotal+(plan.nature?plan.nature.cost:0)+toolCost;
     html+=`<div style="margin-top:8px">最省操作顺序：<b>${orderText}</b></div>
       <div>孵蛋 <b>${plan.breeds}</b> 次 · 并行约 <b>${plan.batchRounds||'—'}</b> 批 · 力量道具 <b>${plan.powerItems}</b> 个 · 锁性别蛋 <b>${plan.genderFeeCount||0}</b> 个 · 性别指定费 <b>${fmt(plan.genderFees)}</b></div>
-      <div style="color:#667085">首批 ${batchSettings().randomFirst ? `最多 8 个中可随机 ${plan.batchFirstCount||0} 个（孵化后填实际性别）` : '也锁性别'}，其余批次锁性别；按当前并行设置估算。</div>
+      <div style="color:#667085">${batchSettings().randomFirst ? `2V、3V 每对第 1 只随机（${plan.batchFirstCount||0} 个，孵化后填实际性别），第 2 只自动锁相反性别；4V 及以上中间蛋锁性别` : '随机已关闭：所有非最终蛋锁性别'}；最终目标不锁性别。按当前并行设置估算。</div>
       <div class="buy-list">${powerLines.join('')}</div>
       <div>力量道具合计：<b>${totalPowerCount}</b> 个 × ${fmt(pp)} = <b>${fmt(totalPowerCount*pp)}</b>（六种力量道具同价）</div>
       ${document.getElementById('needNature').checked ? '<div style="color:#667085">另需不变之石：保性格链按每代 1 个估算；若已有高 V 目标性格素材可减少。</div>' : ''}
@@ -1072,7 +1098,8 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
   };
   drawEdges(tree);
   const randomNodes = new Set((batchInfo?.firstTasks||[]).map(t=>t.node));
-  const lockedNodes = new Set((batchInfo?.tasks||[]).filter(t=>!t.random).map(t=>t.node));
+  const lockedNodes = new Set((batchInfo?.tasks||[]).filter(t=>t.locked).map(t=>t.node));
+  const finalNodes = new Set((batchInfo?.tasks||[]).filter(t=>t.final).map(t=>t.node));
   const autoPartners = new Set((batchInfo?.pairs||[]).map(p=>p.partnerNode).filter(Boolean));
   const drawNodes = n=>{
     const x=xOf(n), y=n._y-nodeH/2;
@@ -1081,6 +1108,7 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
     if(!n.prebuilt && n.children){
       if(randomNodes.has(n)) cls += ' batch-random';
       else if(lockedNodes.has(n)) cls += ' batch-locked';
+      else if(finalNodes.has(n)) cls += ' final';
     }
     let sub = n.prebuilt ? '已有素材 · 顶替这一支' : (n.children ? (n===tree && hasNature ? '非性格 5V · 自己合成' : '自己合成') : '采购 / 已有 1V');
     if(!n.prebuilt && n.children){
@@ -1088,12 +1116,14 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
         const g=batchInfo?.firstGenderByNode?.get(n);
         sub = `① 随机性别 · ${g?`已填${g}`:'孵化后填写'}`;
       } else if(lockedNodes.has(n)){
-        if(n.level===2 && autoPartners.has(n)){
+        if(autoPartners.has(n)){
           const g=batchInfo?.autoGenderByNode?.get(n);
           sub = `② 自动锁性别 · ${g||'待1号填写'}`;
         } else {
-          sub = n===tree && hasNature ? '锁性别 · 非性格 5V' : '锁性别 · 自己合成';
+          sub = '锁性别 · 自己合成';
         }
+      } else if(finalNodes.has(n)){
+        sub = '目标蛋 · 不锁性别';
       }
     }
     if(n.prebuilt && autoPartners.has(n)){
@@ -1195,7 +1225,10 @@ function renderFlowBatches(plan, order, batchInfo, bs){
   const rows = batchInfo.batches.map((b,idx)=>{
     const names = b.tasks.map(t=>`${t.node.level}V ${statNames(nodeStatsAt(order,t.node.level,t.node.i))}`);
     const preview = names.slice(0,4).join('、') + (names.length>4?` 等 ${names.length} 个`:'');
-    return `<tr class="${b.random?'batch-row-random':'batch-row-locked'}"><td>第 ${idx+1} 批${b.random?' <span style="color:#15803d">随机</span>':' <span style="color:#6d28d9">锁定</span>'}</td><td>${b.tasks[0]?b.tasks[0].node.level:''}V</td><td>${b.tasks.length}</td><td>${b.random?'随机性别（免性别费）':`锁性别（${fmt(gf)} / 个）`}</td><td>${preview}</td></tr>`;
+    const rowClass = b.random ? 'batch-row-random' : (b.final ? 'batch-row-final' : 'batch-row-locked');
+    const batchLabel = b.random ? ' <span style="color:#15803d">随机</span>' : (b.final ? ' <span style="color:#1677ff">目标</span>' : ' <span style="color:#6d28d9">锁定</span>');
+    const strategy = b.random ? '随机性别（免性别费）' : (b.final ? '目标蛋（不锁性别，免性别费）' : `锁性别（${fmt(gf)} / 个）`);
+    return `<tr class="${rowClass}"><td>第 ${idx+1} 批${batchLabel}</td><td>${b.tasks[0]?b.tasks[0].node.level:''}V</td><td>${b.tasks.length}</td><td>${strategy}</td><td>${preview}</td></tr>`;
   }).join('');
   const filled = firstBatchGenders.slice(0,batchInfo.firstTasks.length);
   const male = filled.filter(x=>x==='公').length, female = filled.filter(x=>x==='母').length, unknown = batchInfo.firstTasks.length-male-female;
@@ -1212,11 +1245,11 @@ function renderFlowBatches(plan, order, batchInfo, bs){
   });
   const conflictText = conflicts.length ? `<div class="batch-warn">配对提醒：${conflicts.join('；')} 需要一公一母，建议调整配对或补一只锁性别蛋。</div>` : '';
   wrap.innerHTML = `<div class="batch-box"><h3>并行孵化排程（主 31 项树）</h3>
-    <div class="batch-summary">共 <b>${batchInfo.total}</b> 个蛋，依赖分 <b>${batchInfo.batches.length}</b> 批；最多同时孵 <b>${bs.parallel}</b> 个。${bs.randomFirst?`第一批 <b>${batchInfo.firstCount}</b> 个可随机性别（孵化后填实际性别），其余 <b>${batchInfo.lockedCount}</b> 个锁性别。`:`所有 <b>${batchInfo.total}</b> 个蛋锁性别。`}</div>
-    <div class="batch-legend"><span><span class="dot random"></span>随机性别（首批·绿色）</span><span><span class="dot locked"></span>锁性别（其余·紫色）</span><span><span class="dot" style="background:#f59e0b"></span>已有素材（橙色）</span></div>
+    <div class="batch-summary">共 <b>${batchInfo.total}</b> 个蛋，依赖分 <b>${batchInfo.batches.length}</b> 批；最多同时孵 <b>${bs.parallel}</b> 个。${bs.randomFirst?`2V、3V 每对第 1 只随机（共 <b>${batchInfo.firstCount}</b> 个，孵化后填实际性别），第 2 只自动锁相反性别；4V 及以上中间蛋锁性别。合计锁性别 <b>${batchInfo.lockedCount}</b> 个，最终目标 <b>${batchInfo.finalCount}</b> 个不锁性别。`:`随机已关闭：所有非最终蛋锁性别（共 <b>${batchInfo.lockedCount}</b> 个），最终目标 <b>${batchInfo.finalCount}</b> 个不锁性别。`}</div>
+    <div class="batch-legend"><span><span class="dot random"></span>随机性别（2V、3V 每对第 1 只·绿色）</span><span><span class="dot locked"></span>锁性别（第 2 只自动锁 / 4V 及以上·紫色）</span><span><span class="dot final"></span>最终目标（不锁性别·蓝色）</span><span><span class="dot" style="background:#f59e0b"></span>已有素材（橙色）</span></div>
     ${batchInfo.batches.length?`<div class="table-wrap batch-table"><table class="price-table"><thead><tr><th>批次</th><th>层级</th><th>蛋数</th><th>性别策略</th><th>内容</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
     ${batchInfo.firstTasks.length?`<div style="margin-top:8px"><b>① 随机蛋填写实际性别（孵化后填写）</b> <span style="color:#667085">公 ${male} / 母 ${female} / 未填 ${unknown}</span><div class="batch-first-list">${firstRows}</div>${autoRows?`<div style="margin-top:8px"><b>② 配对锁定（根据①自动填写，不用手选）</b><div class="batch-first-list">${autoRows}</div></div>`:''}${conflictText}</div>`:''}
-    <div style="color:#667085;margin-top:6px">${bs.randomFirst?'① 随机性别不计性别指定费；② 自动锁成相反性别；后续批次默认锁性别。':'当前关闭了首批随机性别，所有批次都按锁性别计费。'}${document.getElementById('needNature').checked?' 性格链另有额外步骤，尚未并入此主树批次数。':''}</div>
+    <div style="color:#667085;margin-top:6px">${bs.randomFirst?'2V、3V 每对第 1 只随机性别不计性别指定费；第 2 只自动锁成相反性别；4V 及以上中间蛋锁性别；最终目标不锁性别。':'当前关闭了随机性别：所有非最终蛋都按锁性别计费，最终目标不锁性别。'}${document.getElementById('needNature').checked?' 性格链另有额外步骤，尚未并入此主树批次数。':''}</div>
   </div>`;
 }
 function renderFlow(){
