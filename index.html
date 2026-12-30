@@ -322,17 +322,12 @@
           <label class="check-line"><input id="finalLockMother" type="checkbox" checked> 最终目标锁母（计 1 次性别指定费）</label>
         </div>
         <div id="flowBatches"></div>
-        <div class="tree-legend"><span><i class="legend-dot pre"></i>橙色 = 你素材列表里已有、已直接顶替这一支</span><span><i class="legend-dot"></i>蓝色 = 需要自己合成</span><span>边上紫字 = 这一方亲本要锁的 31 项（对应力量道具）</span></div>
+        <div class="tree-legend"><span><i class="legend-dot pre"></i>橙色 = 你素材列表里已有、已直接顶替这一支</span><span><i class="legend-dot"></i>蓝色 = 需要自己合成</span><span>金色 = 带不变之石的传性格分支</span><span>边上紫字 = 这一方亲本要锁的 31 项（对应力量道具）</span></div>
         <div id="flowTree" class="flow-tree"></div>
-        <div id="flowInventory" class="flow-inv"></div>
+        <div id="flowInventory" class="flow-inv" hidden></div>
       </section>
     </div>
     <div class="col">
-      <section class="card">
-        <h2>保目标性格 · 不变之石链</h2>
-        <div class="flow-callout" id="flowNatureNote"></div>
-        <div id="flowNature" class="flow-tree"></div>
-      </section>
       <section class="card">
         <h2>力量道具对照</h2>
         <div class="table-wrap"><table><thead><tr><th>31 项</th><th>道具</th></tr></thead><tbody>
@@ -1524,12 +1519,12 @@ function renderBuyPlan(){
   html+='</div>';
   box.innerHTML=html;
 }
-function renderNatureSvg(order, targetNature, natureEx){
+function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo){
   const k=order.length;
-  const nodeW=230, nodeH=34, padX=18, padY=34, levelGap=288, rowH=42;
+  const nodeW=230, nodeH=34, padX=84, padY=34, levelGap=266, rowH=42;
   const makePrefix=j=>{
     const p=buildFlowTree(order,j,j-1,{});
-    const mark=n=>{ n.kind='plain'; n.mainFinal=false; (n.children||[]).forEach(mark); };
+    const mark=n=>{ n.kind='plain'; (n.children||[]).forEach(mark); };
     mark(p);
     return p;
   };
@@ -1544,12 +1539,15 @@ function renderNatureSvg(order, targetNature, natureEx){
     const nonNature=makePrefix(i+1);
     carrier={kind:'natureCarrier', level:i+1, prefix:order.slice(0,i+1), finalLock:i+1===k-1, newStat:order[i], children:[prev,nonNature]};
   }
-  const mainProduct=makePrefix(k);
-  mainProduct.mainFinal=true;
-  const root={kind:'target', newStat:order[k-1], children:[carrier,mainProduct]};
-  let leafCount=0;
+  const mainProduct=mainTree;
+  const root={kind:'target', newStat:order[k-1], children:[mainProduct,carrier]};
+  const mainNodes=new Set();
+  const markMain=n=>{ if(!n) return; mainNodes.add(n); (n.children||[]).forEach(markMain); };
+  markMain(mainProduct);
+  let leafCount=0, maxDepth=0;
   const place=(n,depth)=>{
     n.depth=depth;
+    if(depth>maxDepth) maxDepth=depth;
     if(n.children){
       n.children.forEach(c=>place(c,depth+1));
       n.cy=(n.children[0].cy+n.children[1].cy)/2;
@@ -1559,13 +1557,64 @@ function renderNatureSvg(order, targetNature, natureEx){
     }
   };
   place(root,0);
-  const xOf=n=>padX+(k-n.depth)*levelGap;
-  const width=padX*2+k*levelGap+nodeW;
+  const xOf=n=>padX+(maxDepth-n.depth)*levelGap;
+  const width=padX*2+maxDepth*levelGap+nodeW;
+  const targetShort=(findDex((document.getElementById('targetName')||{}).value||'')||{}).zh||'目标种';
+  const randomNodes = new Set((batchInfo?.firstTasks||[]).map(t=>t.node));
+  const lockedNodes = new Set((batchInfo?.tasks||[]).filter(t=>t.locked).map(t=>t.node));
+  const finalNodes = new Set((batchInfo?.tasks||[]).filter(t=>t.final).map(t=>t.node));
+  const autoPartners = new Set((batchInfo?.pairs||[]).map(p=>p.partnerNode).filter(Boolean));
+  const requiredGenders = batchInfo?.requiredGenderByNode || new Map();
   let edges='', nodes='';
   const drawNode=(n)=>{
     const x=xOf(n), y=n.cy-nodeH/2;
     let label='', sub='', cls='tree-node', badge='';
-    if(n.kind==='baseNature'){
+    if(mainNodes.has(n)){
+      label = `${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
+      cls = n.prebuilt ? 'tree-node prebuilt' : (n.children?'tree-node':'tree-node leaf');
+      if(n.maternalSpine) cls += ' target-spine';
+      if(n.targetRequired) cls += ' target-leaf';
+      if(!n.prebuilt && n.children){
+        if(randomNodes.has(n)) cls += ' batch-random';
+        else if(lockedNodes.has(n)) cls += ' batch-locked';
+        else if(finalNodes.has(n)) cls += ' final';
+      }
+      sub = n.prebuilt
+        ? (n.isTargetSpecies
+          ? (n.targetRequired ? `目标成品叶：${n.species||targetShort} · ${n.gender||'性别未填'}` : `目标成品素材：${n.species||targetShort} · ${n.gender||'性别未填'}`)
+          : `同蛋组素材：${n.species||'素材'} · ${n.gender||'性别未填'}`)
+        : (n.children ? (n.maternalSpine ? `${targetShort} · 自己合成` : '同蛋组 · 自己合成') : '');
+      if(!n.prebuilt && n.children){
+        if(randomNodes.has(n)){
+          const g=batchInfo?.firstGenderByNode?.get(n);
+          sub = `① 随机性别（同蛋组素材）· ${g?`已填${g}`:'孵化后填写'}`;
+        } else if(lockedNodes.has(n)){
+          if(autoPartners.has(n)){
+            const g=batchInfo?.autoGenderByNode?.get(n);
+            sub = `② 自动锁性别 · ${g||'待1号填写'}`;
+          } else if(requiredGenders.has(n)){
+            const g=requiredGenders.get(n);
+            sub = n.maternalSpine && g==='母' ? `目标母方链 · 锁母（决定种类）· 配已有` : `${g==='母'?'母方锁母（同蛋组素材）':'公方锁公（同蛋组素材）'} · 配已有`;
+          } else if(n.maternalSpine && n.gender==='母'){
+            sub = '目标母方链 · 锁母（决定种类）';
+          } else if(n.gender==='母'){
+            sub = '母方锁母（同蛋组素材）';
+          } else {
+            sub = '公方锁公（同蛋组素材）';
+          }
+        } else if(finalNodes.has(n)){
+          sub = batchInfo?.finalLockedCount ? '目标蛋 · 锁母（决定种类）' : '目标蛋 · 不锁性别';
+        }
+      }
+      if(!n.prebuilt && !n.children && n.gender){
+        sub = n.targetRequired
+          ? `采购${targetShort}${n.gender}1V · 目标成品${requiredGenders.has(n)?' · 配已有':''}`
+          : `采购同蛋组${n.gender}1V${requiredGenders.has(n)?' · 配已有':''}`;
+      } else if(!n.prebuilt && !n.children && n.targetRequired){
+        sub = `采购${targetShort}1V · 目标成品`;
+      }
+      if(n===mainProduct) sub='主树成品 · 母方 · 不保性格';
+    } else if(n.kind==='baseNature'){
       label=`0V ${targetNature} 性格手`;
       sub=n.sub;
       cls='tree-node nature';
@@ -1581,11 +1630,13 @@ function renderNatureSvg(order, targetNature, natureEx){
       cls='tree-node final';
     } else {
       label=`${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
-      if(n.mainFinal){ sub='主树成品 · 母方 · 不保性格'; cls='tree-node final'; }
-      else if(n.level===1){ sub='不保性格 · 1V素材'; cls='tree-node leaf'; }
+      if(n.level===1){ sub='不保性格 · 1V素材'; cls='tree-node leaf'; }
       else { sub='不保性格'; cls='tree-node'; }
     }
     let s=`<g><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" class="${cls}"/><text class="tree-node-label" x="${x+nodeW/2}" y="${y+14}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nodeW/2}" y="${y+27}" text-anchor="middle">${sub}</text>`;
+    if(n.targetRequired){
+      s+=`<g class="target-leaf-badge"><rect x="${x-82}" y="${y+6}" width="70" height="20" rx="10" fill="#e11d48"/><text x="${x-47}" y="${y+20}" text-anchor="middle">★ 成品叶</text></g>`;
+    }
     if(badge){
       const bw=badge.length>=5?74:58;
       s+=`<g><rect x="${x+nodeW-bw-6}" y="${y-9}" width="${bw}" height="17" rx="8.5" fill="#1d4ed8"/><text x="${x+nodeW-bw/2-6}" y="${y+3.5}" text-anchor="middle" style="font-size:10px;font-weight:800;fill:#fff">${badge}</text></g>`;
@@ -1597,17 +1648,29 @@ function renderNatureSvg(order, targetNature, natureEx){
       const px=xOf(n), py=n.cy;
       n.children.forEach((c,idx)=>{
         const cx=xOf(c)+nodeW, cy=c.cy;
-        let cls='nature-edge plain';
-        if(idx===0) cls='nature-edge nature';
-        else if(n.kind==='target') cls='nature-edge blue';
-        edges+=`<line class="${cls}" x1="${cx}" y1="${cy}" x2="${px}" y2="${py}"/>`;
         const mx=(cx+px)/2, my=(cy+py)/2;
-        if(n.kind==='plain'){
+        if(mainNodes.has(n)){
+          const uniques=[order[n.level-2], order[n.i]];
+          const onSpine=!!(n.maternalSpine && c.maternalSpine);
+          edges += `<line class="tree-edge${onSpine?' target-spine-edge':''}" x1="${cx}" y1="${cy}" x2="${px}" y2="${py}"/>`;
+          edges += `<text class="tree-edge-label${onSpine?' target-spine-label':''}" x="${mx}" y="${my-5}" text-anchor="middle">${uniques[idx].label}</text>`;
+        } else if(n.kind==='target'){
+          if(mainNodes.has(c)){
+            edges+=`<line class="nature-edge blue" x1="${cx}" y1="${cy}" x2="${px}" y2="${py}"/>`;
+            edges+=`<text class="nature-edge-label" x="${mx}" y="${my-5}" text-anchor="middle" fill="#1d4ed8">力量锁${n.newStat.label}</text>`;
+          } else {
+            edges+=`<line class="nature-edge nature" x1="${cx}" y1="${cy}" x2="${px}" y2="${py}"/>`;
+            edges+=`<text class="nature-edge-label" x="${mx}" y="${my-5}" text-anchor="middle" fill="#7a4b00">不变之石</text>`;
+          }
+        } else if(n.kind==='plain'){
+          edges+=`<line class="nature-edge plain" x1="${cx}" y1="${cy}" x2="${px}" y2="${py}"/>`;
           const stat=idx===0?order[n.level-2]:order[n.i];
           edges+=`<text class="nature-edge-label" x="${mx}" y="${my-5}" text-anchor="middle" fill="#6941c6">${stat.label}</text>`;
         } else {
-          const text=idx===0?'不变之石':`力量锁${n.newStat.label}`;
-          edges+=`<text class="nature-edge-label" x="${mx}" y="${my-5}" text-anchor="middle" fill="${idx===0?'#7a4b00':'#1d4ed8'}">${text}</text>`;
+          const isNature=idx===0;
+          edges+=`<line class="nature-edge ${isNature?'nature':'plain'}" x1="${cx}" y1="${cy}" x2="${px}" y2="${py}"/>`;
+          const text=isNature?'不变之石':`力量锁${n.newStat.label}`;
+          edges+=`<text class="nature-edge-label" x="${mx}" y="${my-5}" text-anchor="middle" fill="${isNature?'#7a4b00':'#1d4ed8'}">${text}</text>`;
         }
       });
     }
@@ -1615,12 +1678,8 @@ function renderNatureSvg(order, targetNature, natureEx){
     (n.children||[]).forEach(walk);
   };
   walk(root);
-  const capY=padY+nodeH+(leafCount-1)*rowH+30;
-  const height=capY+30;
-  let out=edges+nodes;
-  out+=`<text class="nature-caption" x="${width/2}" y="${capY}" text-anchor="middle" fill="#344054">最后一步：主树成品（母·目标种）+ 最终性格手（公·锁）→ ${k}V+性格目标</text>`;
-  out+=`<text class="nature-caption" x="${width/2}" y="${capY+16}" text-anchor="middle" fill="#7a4b00">黄框每代带不变之石；蓝色分支是不保性格素材树；最后一只性格手锁公（计 1 次性别指定费）</text>`;
-  return `<div class="tree-scroll"><svg class="tree-svg nature-tree" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="保性格手孵蛋树状图">${out}</svg></div>`;
+  const height=padY*2+nodeH+(leafCount-1)*rowH;
+  return `<div class="tree-scroll"><svg class="tree-svg nature-tree" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="保性格手孵蛋树状图">${edges}${nodes}</svg></div>`;
 }
 function renderFlowSvg(tree, order, natureChain, batchInfo){
   const targetDex = findDex((document.getElementById('targetName')||{}).value||'');
@@ -1866,7 +1925,6 @@ function renderFlowBatches(plan, order, batchInfo, bs){
     <div class="batch-legend">${bs.randomFirst?'<span><span class="dot random"></span>随机性别（仅非母方链的2V/3V对第1只·绿色）</span>':''}<span><span class="dot locked"></span>锁性别（母方锁母 / 公方锁公 / 配对自动锁·紫色）</span><span><span class="dot final"></span>最终目标（${finalLocked?'锁母':'不锁性别'}·蓝色）</span><span><span class="dot" style="background:#f59e0b"></span>已有素材（橙色）</span></div>
     ${batchInfo.batches.length?`<div class="table-wrap batch-table"><table class="price-table"><thead><tr><th>批次</th><th>层级</th><th>蛋数</th><th>性别策略</th><th>内容</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
     ${batchInfo.firstTasks.length?`<div style="margin-top:8px"><b>① 随机蛋填写实际性别（孵化后填写）</b> <span style="color:#667085">公 ${male} / 母 ${female} / 未填 ${unknown}</span><div class="batch-first-list">${firstRows}</div>${autoRows?`<div style="margin-top:8px"><b>② 配对锁定（根据①自动填写，不用手选）</b><div class="batch-first-list">${autoRows}</div></div>`:''}${conflictText}</div>`:''}
-    <div style="color:#667085;margin-top:6px">${bs.randomFirst?'目标母方链全部锁母/锁公，保证只保留一叶目标成品；只有非母方链的 2V、3V 双方都自己合成时，每对第 1 只才可随机性别不计性别指定费，第 2 只自动锁相反性别；与已有素材配对的另一只按已有素材公母锁相反性别并计费；其余 4V 及以上中间蛋锁性别；':'所有合成蛋都锁定性别：母方锁母（决定后代种类），公方锁公（不决定后代种类），均计性别指定费；与已有素材配对的另一只按相反性别锁定并计费；'}${finalLocked?'最终目标锁母（计 1 次性别指定费）。':'最终目标不锁性别。'}其余节点全部可用同蛋组素材。${document.getElementById('needNature').checked?' 性格手树另有额外步骤，尚未并入此主树批次数；最后一只性格手锁公另计 1 次性别指定费（已计入造价汇总）。':''}</div>
   </div>`;
 }
 function renderFlow(){
@@ -1874,25 +1932,19 @@ function renderFlow(){
   const sub = document.getElementById('flowSub');
   const tree = document.getElementById('flowTree');
   const inv = document.getElementById('flowInventory');
-  const natureDiv = document.getElementById('flowNature');
-  const natureNote = document.getElementById('flowNatureNote');
   const batches = document.getElementById('flowBatches');
   const missingGender = matsMissingGender();
   if(missingGender.length){
     sub.textContent = `有 ${missingGender.length} 条素材还没选公/母，请先在“素材 / 造价计算”页点“编辑”补选。`;
     tree.innerHTML = `<div class="empty">${missingGender.map(m=>m.species).join('、')} 待补选性别，补选后显示孵蛋流程</div>`;
-    inv.innerHTML = '';
-    natureDiv.innerHTML = '';
-    natureNote.textContent = '有素材尚未选择性别，补选后再生成保性格手树。';
+    if(inv) inv.innerHTML = '';
     if(batches) batches.innerHTML = '';
     return;
   }
   if(!stats.length){
     sub.textContent = '先到“素材 / 造价计算”里勾选目标 31 项。';
     tree.innerHTML = '<div class="empty">未选择目标 31 项</div>';
-    inv.innerHTML = '';
-    natureDiv.innerHTML = '';
-    natureNote.textContent = '先选择目标 31 项。';
+    if(inv) inv.innerHTML = '';
     if(batches) batches.innerHTML = '';
     return;
   }
@@ -1902,8 +1954,7 @@ function renderFlow(){
   if(!plan){
     sub.textContent = '无法计算当前孵蛋流程。';
     tree.innerHTML = '<div class="empty">无法计算</div>';
-    inv.innerHTML = '';
-    natureDiv.innerHTML = '';
+    if(inv) inv.innerHTML = '';
     if(batches) batches.innerHTML = '';
     return;
   }
@@ -1932,37 +1983,11 @@ function renderFlow(){
     ` · 当前树 ${batchInfo.total} 个蛋，按 ${bs.parallel} 蛋并行约 <b>${batchInfo.batches.length}</b> 批`;
   renderFlowBatches(plan, order, batchInfo, bs);
   const natureEx = plan.nature && plan.nature.existing ? plan.nature.existing : null;
-  tree.innerHTML = renderFlowSvg(plan.tree, order, needNature && targetNature ? {target:targetNature, existing:natureEx} : null, batchInfo);
-  inv.innerHTML = flowInvHtml(plan, targetMask, targetDex);
-  if(!needNature){
-    natureNote.textContent = '上方未勾“目标要性格”。勾选并选择目标性格后，这里显示带不变之石的保性格手树。';
-    natureDiv.innerHTML = '<div class="empty">目标不需要性格时，只走左边的不保性格树。</div>';
-    return;
-  }
-  const nName = targetNature || '（未选择目标性格）';
-  const natureSource = !targetNature
-    ? '尚未选择目标性格。'
-    : (natureEx
-      ? `性格手：已有 <b>${natureEx.species||'素材'}</b>（${targetNature}）可作为性格手树起点，购买成本 0。`
-      : `性格手：暂无目标性格素材；购买方案按“0V/任意 V 性格手 ×1”计价。也可用中间孵蛋随机爆出目标性格替代。`);
-  natureNote.innerHTML = `目标性格：<b>${nName}</b>。${natureSource}<br>性格方每代带 <span class="item-badge">不变之石</span>；另一方带对应力量道具锁新项。带不变之石的一方不能再带力量道具。<br><b style="color:#1d4ed8">最后一只性格手必须锁公</b>（计 <b>1</b> 次性别指定费）：最终一步由主树成品作母方（保目标种），性格手作公方，再带上不变之石把目标性格传给后代。<br>中间任意一颗蛋随机爆出目标性格时，可把它直接当性格方，从它当前 V 继续下面的链，省掉前面的步骤。`;
-  if(!targetNature){
-    natureDiv.innerHTML = '<div class="empty">先选择目标性格，再显示性格手树状图。</div>';
-    return;
-  }
-  const steps = [];
-  for(let i=0;i<k;i++){
-    if(i===0){
-      steps.push(`<div class="flow-step"><span class="num">0</span>0V ${nName}底子（不变之石） + 1V ${order[0].label}（${ITEM_NAME[order[0].key]}） <span class="flow-arrow">→</span> <span class="res">1V ${order[0].label} 带性格</span></div>`);
-    } else {
-      const current = order.slice(0,i);
-      const other = order.slice(0,i+1);
-      const newStat = order[i];
-      steps.push(`<div class="flow-step"><span class="num">${i}</span>${statNames(current)}带性格（不变之石） + ${i+1}V ${statNames(other)}（${ITEM_NAME[newStat.key]}） <span class="flow-arrow">→</span> <span class="res">${i+1}V ${statNames(other)} 带性格</span></div>`);
-    }
-  }
-  natureDiv.innerHTML = renderNatureSvg(order, targetNature, natureEx) +
-    `<details class="flow-steps"><summary>展开逐步操作清单</summary><div class="flow-chain">${steps.join('')}</div></details>`;
+  tree.innerHTML = needNature && targetNature
+    ? renderNatureSvg(order, targetNature, natureEx, plan.tree, batchInfo)
+    : renderFlowSvg(plan.tree, order, null, batchInfo);
+  if(inv) inv.innerHTML = '';
+  if(!needNature || !targetNature) return;
 }
 function switchTab(name){
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
