@@ -106,8 +106,19 @@
   .tab.active{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.22)}
   .panel-hidden{display:none!important}
   .flow-tree{display:grid;gap:12px}
-  .tree-scroll{overflow:auto;border:1px solid #e4e9f2;border-radius:10px;background:#fbfcfe;padding:8px}
+  .tree-scroll{overflow:auto;border:1px solid #e4e9f2;border-radius:10px;background:#fbfcfe;padding:8px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:contain}
+  .tree-scroll.dragging{cursor:grabbing}
+  .tree-scroll.dragging .tree-egg-node{cursor:grabbing}
   .tree-svg{display:block;font-family:inherit}
+  .tree-pan-hint{margin:0 2px 4px;font-size:11.5px;color:#667085;line-height:1.5}
+  .tree-pan-hint b{color:#344054}
+  .tree-egg-node{cursor:pointer;outline:none}
+  .tree-egg-node:hover .tree-node{filter:drop-shadow(0 0 3px rgba(37,99,235,.35))}
+  .tree-egg-node:focus-visible .tree-node{stroke:#2563eb;stroke-width:2.6}
+  .tree-done-badge{display:none;pointer-events:none}
+  .tree-egg-node.is-done .tree-done-badge{display:block}
+  .tree-egg-node.is-done > .tree-node{stroke:#16a34a!important;stroke-width:2.6;filter:drop-shadow(0 0 3px rgba(22,163,74,.28))}
+  .tree-done-badge text{font-size:10px;font-weight:800;fill:#fff}
   .tree-edge{stroke:#93c5fd;stroke-width:1.6;fill:none}
   .tree-edge-label{font-size:9px;fill:#6941c6;paint-order:stroke;stroke:#fbfcfe;stroke-width:2.5px;stroke-linejoin:round}
   .tree-node{fill:#ffffff;stroke:#93c5fd;stroke-width:1.2}
@@ -377,6 +388,7 @@ const TARGET_KEY = 'pokemmo_target_v1';
 const BATCH_KEY = 'pokemmo_batch_v1';
 const FIRST_GENDER_KEY = 'pokemmo_first_batch_genders_v1';
 const NATURE_GENDER_KEY = 'pokemmo_nature_first_genders_v1';
+const TREE_DONE_KEY = 'pokemmo_tree_done_v1';
 
 const bitCount = m => { let c=0; while(m){ c += m & 1; m >>= 1; } return c; };
 const weight = v => v >= 1 ? Math.pow(2, v-1) : 0;
@@ -563,6 +575,72 @@ function loadNatureFirstGenders(){
 let natureFirstGenders = loadNatureFirstGenders();
 function saveNatureFirstGenders(){
   try{ localStorage.setItem(NATURE_GENDER_KEY, JSON.stringify(natureFirstGenders)); }catch(e){}
+}
+function loadTreeDoneNodes(){
+  try { const o=JSON.parse(localStorage.getItem(TREE_DONE_KEY)||'{}'); return o && typeof o==='object' && !Array.isArray(o) ? o : {}; }
+  catch(e){ return {}; }
+}
+let treeDoneNodes = loadTreeDoneNodes();
+function saveTreeDoneNodes(){
+  try{ localStorage.setItem(TREE_DONE_KEY, JSON.stringify(treeDoneNodes)); }catch(e){}
+}
+function hashKey(s){
+  let h=2166136261>>>0;
+  for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); }
+  return (h>>>0).toString(36);
+}
+function toggleTreeDoneNode(node){
+  const key=node && node.dataset ? node.dataset.doneKey : '';
+  if(!key) return;
+  if(treeDoneNodes[key]) delete treeDoneNodes[key]; else treeDoneNodes[key]=true;
+  saveTreeDoneNodes();
+  const done=!!treeDoneNodes[key];
+  node.classList.toggle('is-done', done);
+  node.setAttribute('aria-pressed', done?'true':'false');
+}
+function bindTreePan(scrollEl){
+  if(!scrollEl || scrollEl._panBound) return;
+  scrollEl._panBound=true;
+  let pan=null, suppressUntil=0;
+  const endPan=e=>{
+    if(!pan || (e && e.pointerId!==undefined && e.pointerId!==pan.id)) return;
+    const moved=pan.moved;
+    try{ if(scrollEl.releasePointerCapture) scrollEl.releasePointerCapture(pan.id); }catch(_){}
+    pan=null;
+    scrollEl.classList.remove('dragging');
+    if(moved) suppressUntil=performance.now()+300;
+  };
+  scrollEl.addEventListener('pointerdown', e=>{
+    if(e.pointerType==='mouse' && e.button!==0) return;
+    if(e.target && e.target.closest && e.target.closest('button,a,input,select,textarea,summary')) return;
+    pan={id:e.pointerId,x:e.clientX,y:e.clientY,left:scrollEl.scrollLeft,top:scrollEl.scrollTop,moved:false};
+  });
+  scrollEl.addEventListener('pointermove', e=>{
+    if(!pan || e.pointerId!==pan.id) return;
+    const dx=e.clientX-pan.x, dy=e.clientY-pan.y;
+    if(!pan.moved && Math.hypot(dx,dy)>5){
+      pan.moved=true;
+      scrollEl.classList.add('dragging');
+      try{ if(scrollEl.setPointerCapture) scrollEl.setPointerCapture(e.pointerId); }catch(_){}
+    }
+    if(pan.moved){
+      e.preventDefault();
+      scrollEl.scrollLeft=pan.left-dx;
+      scrollEl.scrollTop=pan.top-dy;
+    }
+  }, {passive:false});
+  scrollEl.addEventListener('pointerup', endPan);
+  scrollEl.addEventListener('pointercancel', endPan);
+  scrollEl.addEventListener('lostpointercapture', e=>{
+    if(pan && e.pointerId===pan.id){
+      if(pan.moved) suppressUntil=performance.now()+300;
+      pan=null;
+      scrollEl.classList.remove('dragging');
+    }
+  });
+  scrollEl.addEventListener('click', e=>{
+    if(performance.now()<suppressUntil){ e.preventDefault(); e.stopPropagation(); suppressUntil=0; }
+  }, true);
 }
 
 function updateTargetInfo(){
@@ -1551,7 +1629,7 @@ function renderBuyPlan(){
   html+='</div>';
   box.innerHTML=html;
 }
-function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo){
+function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo, doneCtx){
   const k=order.length;
   const randomFirst=batchSettings().randomFirst;
   const nodeW=230, nodeH=34, padX=84, padY=34, levelGap=266, rowH=42;
@@ -1633,7 +1711,12 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo){
   const mainProduct=mainTree;
   const root={kind:'target', newStat:order[k-1], children:[mainProduct,carrier]};
   const mainNodes=new Set();
-  const markMain=n=>{ if(!n) return; mainNodes.add(n); (n.children||[]).forEach(markMain); };
+  const markMain=(n,path='')=>{
+    if(!n) return;
+    mainNodes.add(n);
+    n._donePath='m:'+path;
+    (n.children||[]).forEach((c,ci)=>markMain(c, path?`${path}-${ci}`:`${ci}`));
+  };
   markMain(mainProduct);
   let leafCount=0, maxDepth=0;
   const place=(n,depth)=>{
@@ -1658,9 +1741,26 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo){
   const requiredGenders = batchInfo?.requiredGenderByNode || new Map();
   const natureGenderOf=key=>natureFirstGenders[key]||'';
   const natureAutoGenderOf=key=>{ const g=natureGenderOf(key); return g?oppositeGender(g):''; };
+  const doneInfoOf=node=>{
+    let id='', clickable=false;
+    if(mainNodes.has(node)){
+      id=node._donePath; clickable=!node.prebuilt && !!node.children;
+    } else if(node===root){
+      id='t'; clickable=true;
+    } else if(node.kind==='baseNature'){
+      id='base'; clickable=false;
+    } else if(node.kind==='natureCarrier'){
+      id='n:'+node.natureKey; clickable=true;
+    } else if(node.kind==='plain'){
+      id='n:'+node.natureKey; clickable=!!node.children && node.level>=2;
+    }
+    return {clickable, full:id?`${doneCtx}|${id}`:''};
+  };
   let edges='', nodes='';
   const drawNode=(n)=>{
     const x=xOf(n), y=n.cy-nodeH/2;
+    const doneInfo=doneInfoOf(n);
+    const isDone=!!(doneInfo.clickable && treeDoneNodes[doneInfo.full]);
     let label='', sub='', cls='tree-node', badge='';
     if(mainNodes.has(n)){
       label = `${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
@@ -1748,7 +1848,10 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo){
         sub=`不保性格 · ${g==='母'?'母方锁母':'公方锁公'}`;
       }
     }
-    let s=`<g><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" class="${cls}"/><text class="tree-node-label" x="${x+nodeW/2}" y="${y+14}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nodeW/2}" y="${y+27}" text-anchor="middle">${sub}</text>`;
+    const groupOpen=doneInfo.clickable
+      ? `<g class="tree-egg-node${isDone?' is-done':''}" data-done-key="${doneInfo.full}" tabindex="0" role="button" aria-pressed="${isDone}" aria-label="蛋节点：点击标记或取消已生过"><title>点击标记 / 取消“生过了”</title>`
+      : '<g>';
+    let s=`${groupOpen}<rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" class="${cls}"/><text class="tree-node-label" x="${x+nodeW/2}" y="${y+14}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nodeW/2}" y="${y+27}" text-anchor="middle">${sub}</text>`;
     if(n.targetRequired){
       s+=`<g class="target-leaf-badge"><rect x="${x-82}" y="${y+6}" width="70" height="20" rx="10" fill="#e11d48"/><text x="${x-47}" y="${y+20}" text-anchor="middle">★ 成品叶</text></g>`;
     }
@@ -1756,6 +1859,7 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo){
       const bw=badge.length>=5?74:58;
       s+=`<g><rect x="${x+nodeW-bw-6}" y="${y-9}" width="${bw}" height="17" rx="8.5" fill="#1d4ed8"/><text x="${x+nodeW-bw/2-6}" y="${y+3.5}" text-anchor="middle" style="font-size:10px;font-weight:800;fill:#fff">${badge}</text></g>`;
     }
+    if(doneInfo.clickable) s+=`<g class="tree-done-badge"><rect x="${x+6}" y="${y-9}" width="66" height="17" rx="8.5" fill="#16a34a"/><text x="${x+39}" y="${y+3.5}" text-anchor="middle">✓ 生过了</text></g>`;
     return s+'</g>';
   };
   const walk=(n)=>{
@@ -1801,9 +1905,9 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo){
     const g=natureAutoGenderOf(item.randomKey);
     return `<div class="batch-first-item auto-locked"><label>② ${item.label} · 自动锁</label><select disabled><option>${g||'待1号填写'}</option></select><div style="font-size:11px;color:#5b21b6;margin-top:3px">${g?`①填${oppositeGender(g)} → 自动${g}`:'填好①后自动'}</div></div>`;
   }).join('')}</div></div>`:''}</div>`:'';
-  return `<div class="tree-scroll"><svg class="tree-svg nature-tree" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="保性格手孵蛋树状图">${edges}${nodes}</svg></div>${controlsHtml}`;
+  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg nature-tree" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="保性格手孵蛋树状图">${edges}${nodes}</svg></div>${controlsHtml}`;
 }
-function renderFlowSvg(tree, order, natureChain, batchInfo){
+function renderFlowSvg(tree, order, natureChain, batchInfo, doneCtx){
   const targetDex = findDex((document.getElementById('targetName')||{}).value||'');
   const targetShort = (targetDex && targetDex.zh) || '目标种';
   const leaves=[];
@@ -1843,8 +1947,15 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
   const finalNodes = new Set((batchInfo?.tasks||[]).filter(t=>t.final).map(t=>t.node));
   const autoPartners = new Set((batchInfo?.pairs||[]).map(p=>p.partnerNode).filter(Boolean));
   const requiredGenders = batchInfo?.requiredGenderByNode || new Map();
+  const markDonePaths=(n,path='')=>{
+    n._donePath='m:'+path;
+    (n.children||[]).forEach((c,ci)=>markDonePaths(c, path?`${path}-${ci}`:`${ci}`));
+  };
+  markDonePaths(tree);
   const drawNodes = n=>{
     const x=xOf(n), y=n._y-nodeH/2;
+    const doneFull=(!n.prebuilt && n.children) ? `${doneCtx}|${n._donePath}` : '';
+    const isDone=!!(doneFull && treeDoneNodes[doneFull]);
     const label = `${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
     let cls = n.prebuilt ? 'tree-node prebuilt' : (n.children?'tree-node':'tree-node leaf');
     if(n.maternalSpine) cls += ' target-spine';
@@ -1888,13 +1999,17 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
     } else if(!n.prebuilt && !n.children && n.targetRequired){
       sub = `采购${targetShort}1V · 目标成品`;
     }
-    let out = `<g><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" class="${cls}"/><text class="tree-node-label" x="${x+nodeW/2}" y="${y+14}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nodeW/2}" y="${y+26}" text-anchor="middle">${sub}</text>`;
+    const groupOpen=doneFull
+      ? `<g class="tree-egg-node${isDone?' is-done':''}" data-done-key="${doneFull}" tabindex="0" role="button" aria-pressed="${isDone}" aria-label="蛋节点：点击标记或取消已生过"><title>点击标记 / 取消“生过了”</title>`
+      : '<g>';
+    let out = `${groupOpen}<rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" class="${cls}"/><text class="tree-node-label" x="${x+nodeW/2}" y="${y+14}" text-anchor="middle">${label}</text><text class="tree-node-sub" x="${x+nodeW/2}" y="${y+26}" text-anchor="middle">${sub}</text>`;
     if(n.targetRequired) out += `<g class="target-leaf-badge"><rect x="${x-82}" y="${y+6}" width="70" height="20" rx="10" fill="#e11d48"/><text x="${x-47}" y="${y+20}" text-anchor="middle">★ 成品叶</text></g>`;
+    if(doneFull) out += `<g class="tree-done-badge"><rect x="${x+6}" y="${y-9}" width="66" height="17" rx="8.5" fill="#16a34a"/><text x="${x+39}" y="${y+3.5}" text-anchor="middle">✓ 生过了</text></g>`;
     out += '</g>';
     if(n.children) out += drawNodes(n.children[0])+drawNodes(n.children[1]);
     return out;
   };
-  return `<div class="tree-scroll"><svg class="tree-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="孵蛋树状图">${edges}${drawNodes(tree)}</svg></div>`;
+  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="孵蛋树状图">${edges}${drawNodes(tree)}</svg></div>`;
 }
 function flowInvHtml(plan, targetMask, targetDex){
   const targetShort = (targetDex && targetDex.zh) || '目标成品';
@@ -2057,6 +2172,12 @@ function renderFlow(){
   const tree = document.getElementById('flowTree');
   const inv = document.getElementById('flowInventory');
   const batches = document.getElementById('flowBatches');
+  const prevScroll = tree.querySelector('.tree-scroll');
+  const prevScrollState = prevScroll ? {
+    scope: prevScroll.dataset.treeScope || '',
+    left: prevScroll.scrollLeft,
+    top: prevScroll.scrollTop
+  } : null;
   const missingGender = matsMissingGender();
   if(missingGender.length){
     sub.textContent = `有 ${missingGender.length} 条素材还没选公/母，请先在“素材 / 造价计算”页点“编辑”补选。`;
@@ -2089,6 +2210,7 @@ function renderFlow(){
   const fullBreeds = totalLeaves-1;
   const needNature = document.getElementById('needNature').checked;
   const targetNature = document.getElementById('targetNature').value;
+  const doneCtx = hashKey(`${targetDex?`id:${targetDex.id}`:`raw:${(document.getElementById('targetName').value||'').trim().toLowerCase()}`}|${targetMask}|${needNature?targetNature:''}`);
   const natureText = needNature ? ` + 性格（${targetNature || '未选择'}）` : '';
   const flowTitle = document.getElementById('flowTitle');
   if(flowTitle) flowTitle.textContent = needNature ? '孵蛋流程图 · 保目标性格（31 项 + 性格）' : '孵蛋流程图 · 不保性格（只保 31 项）';
@@ -2108,8 +2230,16 @@ function renderFlow(){
   renderFlowBatches(plan, order, batchInfo, bs);
   const natureEx = plan.nature && plan.nature.existing ? plan.nature.existing : null;
   tree.innerHTML = needNature && targetNature
-    ? renderNatureSvg(order, targetNature, natureEx, plan.tree, batchInfo)
-    : renderFlowSvg(plan.tree, order, null, batchInfo);
+    ? renderNatureSvg(order, targetNature, natureEx, plan.tree, batchInfo, doneCtx)
+    : renderFlowSvg(plan.tree, order, null, batchInfo, doneCtx);
+  const nextScroll = tree.querySelector('.tree-scroll');
+  if(nextScroll){
+    if(prevScrollState && prevScrollState.scope===doneCtx){
+      nextScroll.scrollLeft=prevScrollState.left;
+      nextScroll.scrollTop=prevScrollState.top;
+    }
+    bindTreePan(nextScroll);
+  }
   if(inv) inv.innerHTML = '';
   if(!needNature || !targetNature) return;
 }
@@ -2177,6 +2307,18 @@ function init(){
     natureFirstGenders[sel.dataset.natureFirstKey] = sel.value;
     saveNatureFirstGenders();
     renderFlow();
+  });
+  if(flowTreeBox) flowTreeBox.addEventListener('click', e=>{
+    const node = e.target.closest && e.target.closest('.tree-egg-node');
+    if(!node || !flowTreeBox.contains(node)) return;
+    toggleTreeDoneNode(node);
+  });
+  if(flowTreeBox) flowTreeBox.addEventListener('keydown', e=>{
+    if(e.key!=='Enter' && e.key!==' ') return;
+    const node = e.target.closest && e.target.closest('.tree-egg-node');
+    if(!node || e.target!==node) return;
+    e.preventDefault();
+    toggleTreeDoneNode(node);
   });
   document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click', ()=>switchTab(btn.dataset.tab)));
   updateTargetInfo(); updateMatInfo(); updateDexInfo(''); renderMats(); renderPrice(); renderFlow();
