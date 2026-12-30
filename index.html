@@ -106,7 +106,7 @@
   .tab.active{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.22)}
   .panel-hidden{display:none!important}
   .flow-tree{display:grid;gap:12px}
-  .tree-scroll{overflow:auto;border:1px solid #e4e9f2;border-radius:10px;background:#fbfcfe;padding:8px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:contain}
+  .tree-scroll{overflow:auto;max-height:min(62vh,600px);border:1px solid #e4e9f2;border-radius:10px;background:#fbfcfe;padding:8px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:contain}
   .tree-scroll.dragging{cursor:grabbing}
   .tree-scroll.dragging .tree-egg-node{cursor:grabbing}
   .tree-svg{display:block;font-family:inherit}
@@ -613,7 +613,7 @@ function bindTreePan(scrollEl){
   scrollEl.addEventListener('pointerdown', e=>{
     if(e.pointerType==='mouse' && e.button!==0) return;
     if(e.target && e.target.closest && e.target.closest('button,a,input,select,textarea,summary')) return;
-    pan={id:e.pointerId,x:e.clientX,y:e.clientY,left:scrollEl.scrollLeft,top:scrollEl.scrollTop,moved:false};
+    pan={id:e.pointerId,x:e.clientX,y:e.clientY,lastY:e.clientY,left:scrollEl.scrollLeft,top:scrollEl.scrollTop,moved:false};
   });
   scrollEl.addEventListener('pointermove', e=>{
     if(!pan || e.pointerId!==pan.id) return;
@@ -626,7 +626,14 @@ function bindTreePan(scrollEl){
     if(pan.moved){
       e.preventDefault();
       scrollEl.scrollLeft=pan.left-dx;
-      scrollEl.scrollTop=pan.top-dy;
+      const canPanY=scrollEl.scrollHeight>scrollEl.clientHeight+1;
+      if(canPanY){
+        scrollEl.scrollTop=pan.top-dy;
+      } else {
+        const stepY=e.clientY-pan.lastY;
+        if(stepY) window.scrollBy(0,-stepY);
+      }
+      pan.lastY=e.clientY;
     }
   }, {passive:false});
   scrollEl.addEventListener('pointerup', endPan);
@@ -2111,7 +2118,7 @@ function renderNatureSvg(order, targetNature, natureInfo, mainTree, batchInfo, d
     const g=natureAutoGenderOf(item.randomKey);
     return `<div class="batch-first-item auto-locked"><label>② ${item.label} · 自动锁</label><select disabled><option>${g||'待1号填写'}</option></select><div style="font-size:11px;color:#5b21b6;margin-top:3px">${g?`①填${oppositeGender(g)} → 自动${g}`:'填好①后自动'}</div></div>`;
   }).join('')}</div></div>`:''}</div>`:'';
-  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg nature-tree" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="保性格手孵蛋树状图">${edges}${nodes}</svg></div>${controlsHtml}`;
+  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图上下左右平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg nature-tree" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="保性格手孵蛋树状图">${edges}${nodes}</svg></div>${controlsHtml}`;
 }
 function renderFlowSvg(tree, order, natureChain, batchInfo, doneCtx){
   const targetDex = findDex((document.getElementById('targetName')||{}).value||'');
@@ -2215,7 +2222,7 @@ function renderFlowSvg(tree, order, natureChain, batchInfo, doneCtx){
     if(n.children) out += drawNodes(n.children[0])+drawNodes(n.children[1]);
     return out;
   };
-  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="孵蛋树状图">${edges}${drawNodes(tree)}</svg></div>`;
+  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图上下左右平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="孵蛋树状图">${edges}${drawNodes(tree)}</svg></div>`;
 }
 function flowInvHtml(plan, targetMask, targetDex){
   const targetShort = (targetDex && targetDex.zh) || '目标成品';
