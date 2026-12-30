@@ -288,7 +288,7 @@
         <h2>6. 宝可梦图鉴 · 查蛋组</h2>
         <input type="text" id="dexSearch" list="dexList" placeholder="输入宠物名、英文、全拼或拼音缩写查蛋组">
         <div class="info" id="dexInfo"></div>
-        <div class="note">支持中文、英文、全拼或拼音首字母缩写（如 火神蛾：hse / huoshene；多边兽２型：dbs2x）。图鉴收录第 1～649 号（PokeMMO 现世代范围）。蛋组说明：同一蛋组即可配对，子代随母方；要孵出目标精灵，每一代的母方必须是目标进化链精灵，异种兼容素材只能作为公方。素材多出来的非目标 31 项不影响使用。</div>
+        <div class="note">支持中文、英文、全拼或拼音首字母缩写（如 火神蛾：hse / huoshene；多边兽２型：dbs2x）。图鉴收录第 1～649 号（PokeMMO 现世代范围）。蛋组说明：同一蛋组即可配对，子代随母方；要孵出目标精灵，每一代的母方必须是目标成品精灵本身（例如目标选象牙猪，就不能拿小山猪或长毛猪当母方），异种兼容素材只能作为公方。素材多出来的非目标 31 项不影响使用。</div>
       </section>
     </div>
   </div>
@@ -408,7 +408,7 @@ function findDex(q){
 function isTargetSpecies(m, targetDex){
   if(!targetDex) return true;
   const d = findDex(m.species);
-  return !!(d && (d.id === targetDex.id || (d.fam && targetDex.fam && d.fam === targetDex.fam)));
+  return !!(d && d.id === targetDex.id);
 }
 function isCompatibleMaterial(m, targetDex){
   if(!targetDex) return true;
@@ -1475,7 +1475,7 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
       else if(lockedNodes.has(n)) cls += ' batch-locked';
       else if(finalNodes.has(n)) cls += ' final';
     }
-    let sub = n.prebuilt ? `已有：${n.species||'素材'} · ${n.gender||'性别未填'}` : (n.children ? (n===tree && hasNature ? `${targetShort} · 非性格自合` : `${targetShort} · 自己合成`) : `采购${targetShort} 1V`);
+    let sub = n.prebuilt ? (n.isTargetSpecies ? `目标成品：${n.species||targetShort} · ${n.gender||'性别未填'}` : `已有兼容公方：${n.species||'素材'} · ${n.gender||'性别未填'}`) : (n.children ? (n===tree && hasNature ? `${targetShort} · 非性格自合` : `${targetShort} · 自己合成`) : `采购${targetShort} 1V`);
     if(!n.prebuilt && n.children){
       if(randomNodes.has(n)){
         const g=batchInfo?.firstGenderByNode?.get(n);
@@ -1552,6 +1552,7 @@ function renderFlowSvg(tree, order, natureChain, batchInfo){
   return `<div class="tree-scroll"><svg class="tree-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="孵蛋树状图">${edges}${drawNodes(tree)}${natureSvg}</svg></div>`;
 }
 function flowInvHtml(plan, targetMask, targetDex){
+  const targetShort = (targetDex && targetDex.zh) || '目标成品';
   const usedCounts={};
   const usedLabels=[];
   const collectUsed=n=>{
@@ -1618,12 +1619,12 @@ function flowInvHtml(plan, targetMask, targetDex){
     return `${item.species}（${maskLabel(item.mask)}${rawDiff?`；原${rawKeys.join(' / ')}`:''}·${item.gender}）×${item.left}`;
   });
   let html=`<b>你的素材列表如何进入这棵树：</b>按与目标 31 项的交集匹配（有效 V），多出来的非目标 31 项忽略、不会妨碍使用；目标要速度时，带额外特攻的“特攻+速度”象牙猪按“速度”进入可用池。`;
-  html+=`<br>配对规则：每一代母方必须是目标进化链精灵；异种兼容素材只能当公方，异种母方不会采用。采购/新合成的素材按目标进化链计。`;
+  html+=`<br>配对规则：每一代至少一方必须是目标成品精灵本身（${targetShort}），母方尤其必须是目标成品；同进化链的小山猪/长毛猪等未进化形或中间形态不能当目标成品，也不能当母方。异种兼容素材只能当公方，异种母方不会采用。采购/新合成的目标素材按目标成品（${targetShort}）计，图上会标“目标成品”。`;
   html+=usedLabels.length ? `<br>已顶替节点（橙色）：${usedLabels.join('、')}。` : '<br>当前没有可匹配当前目标树的库存素材。';
   if(leftLabels.length) html+=`<br>未使用（多出来 / 当前方案没匹配上）：${leftLabels.join('、')}。`;
   if(noTargetStat.length) html+=`<br>只含非目标 31 项（与目标交集中的 V 为 0）的素材未纳入个体树：${noTargetStat.join('、')}。`;
   if(noGender.length) html+=`<br>未选公/母、无法参与配对的素材：${noGender.join('、')}。`;
-  if(heteroFemale.length) html+=`<br>异种母方（或未知性别）不能孵出目标精灵，未纳入：${heteroFemale.join('、')}。`;
+  if(heteroFemale.length) html+=`<br>非目标成品母方（含同进化链的未进化形/中间形态、异种母方或未知性别）不能作为母方，未纳入：${heteroFemale.join('、')}。`;
   if(natureOnlyOut.length) html+=`<br>仅性格手（不参与树状图个体计算）：${natureOnlyOut.join('、')}。`;
   if(targetDex) html+=`<br>已按目标蛋组筛选${eggOut.length?`，不同蛋组未纳入：${[...new Set(eggOut)].join('、')}`:'：素材蛋组均匹配'}。`;
   else html+='<br>未填写可识别的目标宠物，暂未按蛋组筛选素材。';
