@@ -1413,7 +1413,15 @@ function renderFlow(){
   }
   const targetMask = readStats('target-stat');
   const targetDex = findDex(document.getElementById('targetName').value);
-  const plan = bestFlowPlan(stats, targetMask, targetDex);
+  const plan = cheapestFlowPlan(stats, targetMask, targetDex);
+  if(!plan){
+    sub.textContent = '无法计算当前孵蛋流程。';
+    tree.innerHTML = '<div class="empty">无法计算</div>';
+    inv.innerHTML = '';
+    natureDiv.innerHTML = '';
+    if(batches) batches.innerHTML = '';
+    return;
+  }
   const order = plan.order;
   const k = order.length;
   const bs = batchSettings();
@@ -1435,7 +1443,7 @@ function renderFlow(){
     if(g && p.partnerNode) batchInfo.autoGenderByNode.set(p.partnerNode, g==='公'?'母':'公');
   });
   sub.innerHTML = `当前目标：<b>${k}V（${statNames(order)}）${natureText}${finalGenderText}</b> · 全部从 1V 自造需 <b>${totalLeaves}</b> 只 1V、孵蛋 <b>${fullBreeds}</b> 次` +
-    (plan.score ? ` · 已用你的素材顶替 <b>${plan.score}</b> 个 1V 叶、省 <b>${plan.tree.savedBreeds}</b> 次孵蛋（橙色节点）` : ' · 树里暂时没用上你的库存素材（橙色节点）') +
+    (plan.saved ? ` · 已用你的素材顶替 <b>${plan.saved}</b> 个 1V 叶、省 <b>${plan.tree.savedBreeds}</b> 次孵蛋（橙色节点）` : ' · 树里暂时没用上你的库存素材（橙色节点）') +
     ` · 当前树 ${batchInfo.total} 个蛋，按 ${bs.parallel} 蛋并行约 <b>${batchInfo.batches.length}</b> 批`;
   renderFlowBatches(plan, order, batchInfo, bs);
   const natureEx = targetNature ? mats.find(m=>m.nature===targetNature && isCompatibleMaterial(m,targetDex)) : null;
