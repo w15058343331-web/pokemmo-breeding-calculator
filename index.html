@@ -817,20 +817,18 @@ function subtreeLeafCount(level, i){
   if(level===1) return 1;
   return subtreeLeafCount(level-1, level-2) + subtreeLeafCount(level-1, i);
 }
-function buildFlowTree(order, level, i, stock, genderStock){
+function buildFlowTree(order, level, i, stock){
   const mask = nodeMaskAt(order, level, i);
   if((stock[mask]||0)>0){
     stock[mask]--;
-    let gender = '';
-    if(genderStock && genderStock[mask] && genderStock[mask].length) gender = genderStock[mask].shift() || '';
     const leaves = subtreeLeafCount(level, i);
-    return {level, i, mask, prebuilt:true, gender, leaf:false, children:null, saved:leaves, savedBreeds:leaves-1};
+    return {level, i, mask, prebuilt:true, gender:'', leaf:false, children:null, saved:leaves, savedBreeds:leaves-1};
   }
   if(level===1){
     return {level, i, mask, prebuilt:false, leaf:true, children:null, saved:0, savedBreeds:0};
   }
-  const c1 = buildFlowTree(order, level-1, level-2, stock, genderStock);
-  const c2 = buildFlowTree(order, level-1, i, stock, genderStock);
+  const c1 = buildFlowTree(order, level-1, level-2, stock);
+  const c2 = buildFlowTree(order, level-1, i, stock);
   return {
     level, i, mask, prebuilt:false, leaf:false, children:[c1,c2],
     saved:(c1.saved||0)+(c2.saved||0),
@@ -846,37 +844,190 @@ function flowStockBase(targetMask, targetDex){
   });
   return stock;
 }
-function flowGenderStock(targetMask, targetDex){
+function flowGenderCounts(targetMask, targetDex){
   const stock = {};
   mats.forEach(m=>{
     if(!m.natureOnly && isCompatibleMaterial(m, targetDex) && m.mask && (m.mask & ~targetMask)===0){
       const g = materialGender(m) || '';
       const cnt = Number(m.count) || 0;
-      stock[m.mask] = stock[m.mask] || [];
-      for(let j=0;j<cnt;j++) stock[m.mask].push(g);
+      if(cnt<=0 || (g!=='公' && g!=='母')) return;
+      stock[m.mask] = stock[m.mask] || {公:0,母:0};
+      stock[m.mask][g] += cnt;
     }
   });
   return stock;
 }
-function cloneGenderStock(base){
+function cloneGenderCounts(base){
   const out = {};
-  Object.keys(base).forEach(k=>{ out[k] = base[k].slice(); });
+  Object.keys(base).forEach(k=>{ out[k] = {公:base[k].公||0,母:base[k].母||0}; });
+  return out;
+}
+function countsStock(counts){
+  const out={};
+  Object.keys(counts).forEach(k=>{
+    const n=(counts[k].公||0)+(counts[k].母||0);
+    if(n>0) out[Number(k)]=n;
+  });
   return out;
 }
 function oppositeGender(g){ return g==='公' ? '母' : (g==='母' ? '公' : ''); }
+function resolveTreeGenders(tree, order, avail, priceFor, optimize){
+  const prebuilt=[];
+  const pairs=[];
+  const inPair=new Set();
+  const walk=n=>{
+    if(!n || n.prebuilt) return;
+    if(n.children && n.children.length===2){
+      const c1=n.children[0], c2=n.children[1];
+      if(c1.prebuilt && c2.prebuilt){
+        pairs.push({a:c1,b:c2});
+        inPair.add(c1); inPair.add(c2);
+      } else if(n.level===2){
+        if(c1.prebuilt && c2.leaf && !c2.prebuilt){
+          const sib=order[c2.i];
+          c1._flowCosts={公:priceFor(sib.key,'母'),母:priceFor(sib.key,'公')};
+        } else if(c2.prebuilt && c1.leaf && !c1.prebuilt){
+          const sib=order[c1.i];
+          c2._flowCosts={公:priceFor(sib.key,'母'),母:priceFor(sib.key,'公')};
+        }
+      }
+    }
+    (n.children||[]).forEach(walk);
+  };
+  walk(tree);
+  const allPre=[];
+  const collect=n=>{ if(!n) return; if(n.prebuilt){ allPre.push(n); return; } (n.children||[]).forEach(collect); };
+  collect(tree);
+  const masks=Array.from(new Set(allPre.map(n=>n.mask)));
+  const info={};
+  masks.forEach(m=>{
+    const singleNodes=allPre.filter(n=>n.mask===m && !inPair.has(n));
+    const costs=singleNodes.map(n=>n._flowCosts||{公:0,母:0});
+    const sorted=costs.map(c=>c.公-c.母).sort((a,b)=>a-b);
+    const prefix=[0];
+    for(let i=0;i<sorted.length;i++) prefix.push(prefix[i]+sorted[i]);
+    info[m]={
+      A:(avail[m]&&avail[m].公)||0,
+      B:(avail[m]&&avail[m].母)||0,
+      P:pairs.filter(p=>p.a.mask===m || p.b.mask===m).length,
+      S:singleNodes.length,
+      nodes:singleNodes,
+      costs,
+      prefix,
+      base:costs.reduce((s,c)=>s+(c.母||0),0)
+    };
+  });
+  // 同性别素材不能成为同一对父母；两只都是已有素材时，必须分到一公一母。
+  const singleForX=(m,x)=>{
+    const d=info[m];
+    const N=d.P+d.S;
+    if(x>d.A || d.P-x>d.B) return null;
+    const lo=Math.max(0, N-x-d.B);
+    const hi=Math.min(d.S, d.A-x);
+    if(lo>hi) return null;
+    if(!optimize) return {cost:0,y:lo};
+    let bestY=lo, bestCost=Infinity;
+    for(let y=lo;y<=hi;y++){
+      const c=d.base+d.prefix[y];
+      if(c<bestCost){ bestCost=c; bestY=y; }
+    }
+    return {cost:bestCost,y:bestY};
+  };
+  const used={}; masks.forEach(m=>{ used[m]={公:0,母:0}; });
+  let bestCost=Infinity, bestOrient=null, bestUsed=null, found=false;
+  const chosen=[];
+  const dfs=(idx)=>{
+    if(found && !optimize) return;
+    if(idx===pairs.length){
+      let total=0;
+      for(const m of masks){
+        const r=singleForX(m,used[m].公);
+        if(!r) return;
+        total+=r.cost;
+      }
+      if(!found || total<bestCost){
+        found=true; bestCost=total; bestOrient=chosen.slice();
+        bestUsed={}; masks.forEach(m=>{ bestUsed[m]=used[m].公; });
+      }
+      return;
+    }
+    const p=pairs[idx], ma=p.a.mask, mb=p.b.mask;
+    const tries=[['公','母'],['母','公']];
+    for(const [ga,gb] of tries){
+      if(used[ma][ga]+1>info[ma][ga]) continue;
+      if(used[mb][gb]+1>info[mb][gb]) continue;
+      used[ma][ga]++; used[mb][gb]++; chosen.push([ga,gb]);
+      dfs(idx+1);
+      chosen.pop(); used[ma][ga]--; used[mb][gb]--;
+      if(found && !optimize) return;
+    }
+  };
+  dfs(0);
+  if(!found) return {ok:false};
+  pairs.forEach((p,i)=>{ p.a.gender=bestOrient[i][0]; p.b.gender=bestOrient[i][1]; });
+  masks.forEach(m=>{
+    const r=singleForX(m,bestUsed[m]);
+    const d=info[m];
+    const idxs=d.costs.map((c,i)=>({i,delta:c.公-c.母})).sort((a,b)=>a.delta-b.delta);
+    const isMale=new Set(idxs.slice(0,r.y).map(o=>o.i));
+    d.nodes.forEach((n,i)=>{ n.gender=isMale.has(i)?'公':'母'; });
+  });
+  return {ok:true,cost:bestCost};
+}
+function availStateKey(counts){
+  return Object.keys(counts).sort((a,b)=>Number(a)-Number(b)).map(k=>`${k}:${counts[k].公||0}/${counts[k].母||0}`).join('|');
+}
+function searchFlowAvailability(counts0, evalState, better){
+  let level=[cloneGenderCounts(counts0)];
+  let seen=new Set([availStateKey(counts0)]);
+  for(let depth=0; depth<=4; depth++){
+    let best=null;
+    for(const st of level){
+      const r=evalState(st);
+      if(r && (!best || better(r,best))) best=r;
+    }
+    if(best) return best;
+    if(depth===4) break;
+    const next=[];
+    const nextSeen=new Set(seen);
+    for(const st of level){
+      for(const k of Object.keys(st)){
+        for(const g of ['公','母']){
+          if((st[k][g]||0)<=0) continue;
+          const cp=cloneGenderCounts(st);
+          cp[k][g]--;
+          const key=availStateKey(cp);
+          if(!nextSeen.has(key)){nextSeen.add(key);next.push(cp);}
+        }
+      }
+    }
+    if(!next.length) break;
+    seen=nextSeen;
+    level=next.length>1200 ? next.slice(0,1200) : next;
+  }
+  // 极端情况下全部改用采购方案也比给出“公+公”之类的非法配对可靠。
+  const zero={};
+  Object.keys(counts0).forEach(k=>{ zero[k]={公:0,母:0}; });
+  return evalState(zero);
+}
 function bestFlowPlan(stats, targetMask, targetDex){
   const base = flowStockBase(targetMask, targetDex);
-  const genderBase = flowGenderStock(targetMask, targetDex);
-  let best = null;
-  for(const order of permutations(stats)){
-    const stock = {...base};
-    const tree = buildFlowTree(order, order.length, order.length-1, stock, cloneGenderStock(genderBase));
-    const score = tree.saved || 0;
-    if(!best || score>best.score){
-      best = {order, tree, stock, base, score};
+  const genderBase = flowGenderCounts(targetMask, targetDex);
+  const evalState=counts=>{
+    let best = null;
+    for(const order of permutations(stats)){
+      const stock = countsStock(counts);
+      const tree = buildFlowTree(order, order.length, order.length-1, stock);
+      const gender = resolveTreeGenders(tree, order, counts, ()=>0, false);
+      if(!gender.ok) continue;
+      const score = tree.saved || 0;
+      if(!best || score>best.score){
+        best = {order, tree, stock, base, score};
+      }
     }
-  }
-  return best;
+    return best;
+  };
+  return searchFlowAvailability(genderBase, evalState, (a,b)=>a.score>b.score);
 }
 function breedCountOf(tree){
   if(!tree || tree.prebuilt) return 0;
@@ -1052,7 +1203,7 @@ function batchScheduleForTree(tree, order, parallel, randomFirst, finalLockMothe
 }
 function cheapestFlowPlan(stats, targetMask, targetDex){
   const base=flowStockBase(targetMask, targetDex);
-  const genderBase=flowGenderStock(targetMask, targetDex);
+  const genderBase=flowGenderCounts(targetMask, targetDex);
   const pp=parseFloat(document.getElementById('pricePower').value)||0;
   const gf=parseFloat(document.getElementById('priceGender').value)||0;
   const bs=batchSettings();
@@ -1072,27 +1223,40 @@ function cheapestFlowPlan(stats, targetMask, targetDex){
       }
     }
   }
-  let best=null;
-  for(const order of permutations(stats)){
-    const stock={...base};
-    const tree=buildFlowTree(order, order.length, order.length-1, stock, cloneGenderStock(genderBase));
-    const lb=leafBuyPlan(tree, order);
-    const leafCost=lb.buys.reduce((s,b)=>s+(isFinite(b.cost)?b.cost:0),0);
-    const breeds=breedCountOf(tree);
-    const powerCounts=powerItemCountsForTree(tree, order);
-    const powerItems=Object.values(powerCounts).reduce((s,n)=>s+n,0);
-    const powerItemsSafe=powerItems||2*breeds;
-    const batchInfo=batchScheduleForTree(tree, order, bs.parallel, bs.randomFirst, bs.finalLockMother);
-    const genderFeeCount=batchInfo.lockedCount+batchInfo.finalLockedCount;
-    const genderFees=genderFeeCount*gf;
-    const cost=leafCost + natureInfo.cost + powerItemsSafe*pp + genderFees;
-    const saved=tree.saved||0;
-    if(!best || cost<best.cost || (cost===best.cost && saved>best.saved) || (cost===best.cost && saved===best.saved && batchInfo.batches.length<best.batchRounds)){
-      best={order,tree,base,stock,buys:lb.buys,cost,leafCost,breeds,powerCounts,powerItems:powerItemsSafe,genderFees,genderFeeCount,saved,missingPrice:lb.missingPrice,nature:natureInfo,
-        batchRounds:batchInfo.batches.length,batchFirstCount:batchInfo.firstCount,batchInfo};
+  const priceFor=(key,g)=>{
+    const v=statPrice(key,g==='公'?'m':'f');
+    return isFinite(v)?v:0;
+  };
+  const evalState=counts=>{
+    let best=null;
+    for(const order of permutations(stats)){
+      const stock=countsStock(counts);
+      const tree=buildFlowTree(order, order.length, order.length-1, stock);
+      const gender=resolveTreeGenders(tree, order, counts, priceFor, true);
+      if(!gender.ok) continue;
+      const lb=leafBuyPlan(tree, order);
+      const leafCost=lb.buys.reduce((s,b)=>s+(isFinite(b.cost)?b.cost:0),0);
+      const breeds=breedCountOf(tree);
+      const powerCounts=powerItemCountsForTree(tree, order);
+      const powerItems=Object.values(powerCounts).reduce((s,n)=>s+n,0);
+      const powerItemsSafe=powerItems||2*breeds;
+      const batchInfo=batchScheduleForTree(tree, order, bs.parallel, bs.randomFirst, bs.finalLockMother);
+      const genderFeeCount=batchInfo.lockedCount+batchInfo.finalLockedCount;
+      const genderFees=genderFeeCount*gf;
+      const cost=leafCost + natureInfo.cost + powerItemsSafe*pp + genderFees;
+      const saved=tree.saved||0;
+      if(!best || cost<best.cost || (cost===best.cost && saved>best.saved) || (cost===best.cost && saved===best.saved && batchInfo.batches.length<best.batchRounds)){
+        best={order,tree,base,stock,buys:lb.buys,cost,leafCost,breeds,powerCounts,powerItems:powerItemsSafe,genderFees,genderFeeCount,saved,missingPrice:lb.missingPrice,nature:natureInfo,
+          batchRounds:batchInfo.batches.length,batchFirstCount:batchInfo.firstCount,batchInfo};
+      }
     }
-  }
-  return best;
+    return best;
+  };
+  return searchFlowAvailability(genderBase, evalState, (a,b)=>{
+    if(a.cost!==b.cost) return a.cost<b.cost;
+    if(a.saved!==b.saved) return a.saved>b.saved;
+    return a.batchRounds<b.batchRounds;
+  });
 }
 function renderStatPrices(){
   const wrap=document.getElementById('statPrices');
