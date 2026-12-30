@@ -389,8 +389,14 @@ function rankedDexMatches(q){
     .filter(x => x.score > 0)
     .sort((a,b) => b.score - a.score || a.d.id - b.d.id);
 }
+function tiedDexMatches(q){
+  const matches = rankedDexMatches(q);
+  if(matches.length < 2 || matches[0].score < 800 || matches[0].score !== matches[1].score) return [];
+  return matches.filter(x => x.score === matches[0].score);
+}
 function findDex(q){
   if(!dexQueryMain(q)) return null;
+  if(tiedDexMatches(q).length) return null;
   const top = rankedDexMatches(q)[0];
   return top ? top.d : null;
 }
@@ -524,8 +530,10 @@ function ensureFirstBatchGenders(n){
 }
 
 function updateTargetInfo(){
-  const d = findDex(document.getElementById('targetName').value);
-  document.getElementById('targetInfo').innerHTML = d ? dexText(d) : (document.getElementById('targetName').value.trim()? '未找到该宠物，请从下拉选择' : '输入后显示蛋组');
+  const value = document.getElementById('targetName').value;
+  const d = findDex(value);
+  const tied = tiedDexMatches(value);
+  document.getElementById('targetInfo').innerHTML = d ? dexText(d) : (tied.length ? `匹配到多个：${tied.slice(0,8).map(x=>x.d.zh).join('、')}，请从下拉列表选择` : (value.trim()? '未找到该宠物，请从下拉选择' : '输入后显示蛋组'));
   const mask = readStats('target-stat');
   const needN = document.getElementById('needNature').checked;
   const tn = document.getElementById('targetNature').value;
@@ -535,14 +543,20 @@ function updateTargetInfo(){
   if(document.getElementById('buyPlan')) renderBuyPlan();
 }
 function updateMatInfo(){
-  const d = findDex(document.getElementById('matName').value);
-  document.getElementById('matInfo').innerHTML = d ? dexText(d) : (document.getElementById('matName').value.trim()? '未找到该宠物，请从下拉选择' : '输入后显示蛋组');
+  const value = document.getElementById('matName').value;
+  const d = findDex(value);
+  const tied = tiedDexMatches(value);
+  document.getElementById('matInfo').innerHTML = d ? dexText(d) : (tied.length ? `匹配到多个：${tied.slice(0,8).map(x=>x.d.zh).join('、')}，请从下拉列表选择` : (value.trim()? '未找到该宠物，请从下拉选择' : '输入后显示蛋组'));
 }
 function updateDexInfo(q){
   const d = findDex(q);
   const info = document.getElementById('dexInfo');
   if(!q.trim()) info.innerHTML='输入宠物名或拼音缩写显示蛋组';
-  else info.innerHTML = d ? dexText(d) : '图鉴第 1～649 号未找到该名称，可输入中文、英文、全拼或拼音首字母缩写。';
+  else if(d) info.innerHTML = dexText(d);
+  else {
+    const tied = tiedDexMatches(q);
+    info.innerHTML = tied.length ? `匹配到多个：<strong>${tied.slice(0,8).map(x=>x.d.zh).join('、')}</strong>，请从下拉列表选择。` : '图鉴第 1～649 号未找到该名称，可输入中文、英文、全拼或拼音首字母缩写。';
+  }
 }
 
 function renderMats(){
