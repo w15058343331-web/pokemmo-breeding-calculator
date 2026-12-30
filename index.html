@@ -997,26 +997,44 @@ function prebuiltSpeciesPlan(targetMask, targetDex){
   return {tf, tm, of, om};
 }
 function oppositeGender(g){ return g==='公' ? '母' : (g==='母' ? '公' : ''); }
-function natureGenderLockCount(orderLength, randomFirst=true){
+function natureGenderLockCount(orderLength, randomFirst=true, baseLevel=0){
   if(orderLength<=1) return 1;
-  if(!randomFirst) return Math.pow(2,orderLength-1)-1;
-  // 最终性格手锁公（1个）；性格链前面的合成蛋可随机省性别费，配对另一只自动锁相反性别。
-  // 每个前缀 plain 树 P_i 内部：随机节点只出现在“子代为2V/3V”的配对里；其余内部节点锁定。
-  let locks=1;
-  for(let i=2;i<=orderLength-1;i++){
+  const start=Math.max(0, Math.min(orderLength-1, Number(baseLevel)||0));
+  if(start>=orderLength-1) return 0;
+  if(!randomFirst){
+    // 已有性格手顶替 baseLevel 层后，其上仍需合成 baseLevel+1..k-1，每层都锁性别。
+    let locks=(orderLength-1-start);
+    for(let i=start+1;i<=orderLength-1;i++){
+      if(i>=2) locks+=Math.pow(2,i-1)-1;
+    }
+    return locks;
+  }
+  // 最终性格手锁公（1个）；已有性格手之上的合成性格手/前缀树按原随机规则。
+  let locks=1; // 最终 C_(k-1)
+  for(let i=Math.max(2,start+1);i<=orderLength-1;i++){
     const internal=Math.pow(2,i-1)-1;
     const randomPairs=(i>=3?Math.pow(2,i-3):0)+(i>=4?Math.pow(2,i-4):0);
     locks+=internal-randomPairs;
   }
   return locks;
 }
-function natureGenderRandomCount(orderLength, randomFirst=true){
+function natureGenderRandomCount(orderLength, randomFirst=true, baseLevel=0){
   if(orderLength<=2 || !randomFirst) return 0;
-  let randoms=orderLength-2; // 非最终性格手 C_1..C_(k-2) 可随机
-  for(let i=2;i<=orderLength-1;i++){
+  const start=Math.max(0, Math.min(orderLength-1, Number(baseLevel)||0));
+  if(start>=orderLength-1) return 0;
+  let randoms=Math.max(0, (orderLength-2)-start); // 还需合成的非最终性格手 C_(start+1)..C_(k-2)
+  for(let i=Math.max(2,start+1);i<=orderLength-1;i++){
     randoms+=(i>=3?Math.pow(2,i-3):0)+(i>=4?Math.pow(2,i-4):0);
   }
   return randoms;
+}
+// 已有对性性格手在图中显示它自己的有效 V 数和对应项（3V 就仍显示 3V，不因只顶替较低层节点而缩成 1V/2V）。
+function natureCarrierBadge(order, natureInfo){
+  const em=(natureInfo && natureInfo.carrierEm) || 0;
+  const stats=(order||[]).filter(s=>em & (1<<STAT_BIT[s.key]));
+  if(stats.length) return {v:stats.length, stats};
+  const lv=Math.max(0, Number(natureInfo && natureInfo.carrierLevel)||0);
+  return {v:lv, stats:(order||[]).slice(0,lv)};
 }
 function resolveTreeGenders(tree, order, avail, priceFor, optimize, finalLockMother=true, targetFemaleMasks=null){
   // 目标整只已在库存里：只有目标精灵本身可以直接作为最终目标，异种素材不行。
@@ -1473,59 +1491,191 @@ function cheapestFlowPlan(stats, targetMask, targetDex){
   const base=flowStockBase(targetMask, targetDex);
   const genderBase=flowGenderCounts(targetMask, targetDex);
   const speciesPlan=prebuiltSpeciesPlan(targetMask, targetDex);
-  const tfMasks=new Set(Object.keys(speciesPlan.tf).filter(k=>speciesPlan.tf[k]&&speciesPlan.tf[k].length));
   const pp=parseFloat(document.getElementById('pricePower').value)||0;
   const gf=parseFloat(document.getElementById('priceGender').value)||0;
   const bs=batchSettings();
   const needNature=document.getElementById('needNature').checked;
   const targetNature=document.getElementById('targetNature').value;
-  const natureLockCount=(needNature&&targetNature)?natureGenderLockCount(stats.length,bs.randomFirst):0;
-  const natureRandomCount=(needNature&&targetNature)?natureGenderRandomCount(stats.length,bs.randomFirst):0;
-  const natureInfo={need:needNature,target:targetNature,missing:false,existing:null,cost:0,buy:false,lockMale:needNature&&!!targetNature,lockCount:natureLockCount,randomCount:natureRandomCount,randomFirst:bs.randomFirst};
-  if(needNature){
-    if(!targetNature){ natureInfo.missing=true; }
-    else {
-      const ex=mats.find(m=>m.nature===targetNature && isCompatibleMaterial(m,targetDex) && (stats.length>1 || materialGender(m)==='公'));
-      if(ex){ natureInfo.existing=ex; }
-      else {
-        const pn=document.getElementById('priceNature');
-        const pv=pn?parseFloat(pn.value):NaN;
-        if(isFinite(pv)){ natureInfo.cost=pv; natureInfo.buy=true; }
-        else natureInfo.missing=true;
-      }
-    }
-  }
+  const hasNature=needNature && !!targetNature;
+  const pn=document.getElementById('priceNature');
+  const priceNature=pn?parseFloat(pn.value):NaN;
+  // 已经带目标性格的库存（非“仅性格手”）可以凭自身 V 数直接顶替性格链上的对应节点。
+  const natureSources = hasNature ? mats.filter(m=>
+    m.nature===targetNature && (Number(m.count)||0)>0 && !m.natureOnly &&
+    isCompatibleMaterial(m,targetDex) && (materialGender(m)==='公' || materialGender(m)==='母')
+  ) : [];
+  // 0V/任意性格手起点：所有带目标性格的兼容素材都可作为起点（含仅性格手）。
+  const baseSources = hasNature ? mats.filter(m=>
+    m.nature===targetNature && (Number(m.count)||0)>0 && isCompatibleMaterial(m,targetDex)
+  ) : [];
+  const bucketInfo=(m)=>{
+    const g=materialGender(m);
+    const isTarget=isTargetSpecies(m,targetDex);
+    return {
+      em:m.mask & targetMask,
+      bucket:g==='母' ? (isTarget?'tf':'of') : (isTarget?'tm':'om'),
+      stockBacked:!m.natureOnly
+    };
+  };
+  const availSpeciesFor=(counts,sp,m)=>{
+    if(m.natureOnly) return [m.species||'素材'];
+    const info=bucketInfo(m);
+    if(!info.em || !counts[info.em] || (counts[info.em][info.bucket]||0)<=0) return [];
+    return (sp[info.bucket][info.em]||[]).slice(0,counts[info.em][info.bucket]||0);
+  };
+  const reserveMaterial=(counts,sp,m)=>{
+    if(!m || m.natureOnly) return {counts,plan:sp,ok:true};
+    const info=bucketInfo(m);
+    const av=availSpeciesFor(counts,sp,m);
+    const idx=av.indexOf(m.species);
+    if(idx<0) return {ok:false};
+    const nc=cloneGenderCounts(counts);
+    nc[info.em][info.bucket]=(nc[info.em][info.bucket]||0)-1;
+    // 把完整库存方案按当前 counts 截断，再扣掉这 1 只性格手，显示和主树都不再重复用它。
+    const np={tf:{},tm:{},of:{},om:{}};
+    ['tf','tm','of','om'].forEach(b=>{
+      Object.keys(counts).forEach(maskKey=>{
+        const arr=(sp[b][maskKey]||[]).slice(0,counts[maskKey][b]||0);
+        if(arr.length) np[b][maskKey]=arr.slice();
+      });
+    });
+    const arr=np[info.bucket][info.em]||[];
+    const pos=arr.indexOf(m.species);
+    if(pos<0) return {ok:false};
+    arr.splice(pos,1);
+    return {counts:nc,plan:np,ok:true};
+  };
+  const tfMasksOf=(counts,sp)=>{
+    const set=new Set();
+    Object.keys(counts).forEach(maskKey=>{
+      const n=counts[maskKey].tf||0;
+      if(n>0 && (sp.tf[maskKey]||[]).slice(0,n).length) set.add(maskKey);
+    });
+    return set;
+  };
   const priceFor=(key,g)=>{
     const v=statPrice(key,g==='公'?'m':'f');
     return isFinite(v)?v:0;
   };
   const evalState=counts=>{
-    let best=null;
+    let best=null, bestCarrier=null;
     for(const order of permutations(stats)){
-      const stock=countsStock(counts);
-      const tree=buildFlowTree(order, order.length, order.length-1, stock);
-      const gender=resolveTreeGenders(tree, order, counts, priceFor, true, bs.finalLockMother, tfMasks);
-      if(!gender.ok) continue;
-      const spineLeaf=markMaternalSpine(tree);
-      if(!spineLeaf) continue;
-      if(!assignPrebuiltSpecies(tree, counts, speciesPlan, spineLeaf)) continue;
-      const lb=leafBuyPlan(tree, order);
-      const leafCost=lb.buys.reduce((s,b)=>s+(isFinite(b.cost)?b.cost:0),0);
-      const breeds=breedCountOf(tree);
-      const powerCounts=powerItemCountsForTree(tree, order);
-      const powerItems=Object.values(powerCounts).reduce((s,n)=>s+n,0);
-      const powerItemsSafe=powerItems||2*breeds;
-      const batchInfo=batchScheduleForTree(tree, order, bs.parallel, bs.randomFirst, bs.finalLockMother);
-      const genderFeeCount=batchInfo.lockedCount+batchInfo.finalLockedCount+natureLockCount;
-      const genderFees=genderFeeCount*gf;
-      const cost=leafCost + natureInfo.cost + powerItemsSafe*pp + genderFees;
-      const saved=tree.saved||0;
-      if(!best || cost<best.cost || (cost===best.cost && saved>best.saved) || (cost===best.cost && saved===best.saved && batchInfo.batches.length<best.batchRounds)){
-        best={order,tree,base,stock,spineLeaf,buys:lb.buys,cost,leafCost,breeds,powerCounts,powerItems:powerItemsSafe,genderFees,genderFeeCount,saved,missingPrice:lb.missingPrice,nature:natureInfo,
+      const k=order.length;
+      const prefixMasks=[0];
+      let pm=0;
+      for(let j=1;j<=k-1;j++){ pm |= 1<<STAT_BIT[order[j-1].key]; prefixMasks.push(pm); }
+      const carriers=[];
+      if(hasNature){
+        const seenC=new Set();
+        for(const m of natureSources){
+          const g=materialGender(m);
+          const maxJ=g==='公' ? k-1 : k-2;
+          if(maxJ<1) continue;
+          const av=availSpeciesFor(counts, speciesPlan, m);
+          if(!av.includes(m.species)) continue;
+          const em=m.mask & targetMask;
+          for(let j=Math.min(maxJ,k-1);j>=1;j--){
+            if((em & prefixMasks[j])===prefixMasks[j]){
+              const key=mats.indexOf(m)+'|'+j;
+              if(!seenC.has(key)){ seenC.add(key); carriers.push({carrier:m,carrierLevel:j}); }
+              break;
+            }
+          }
+        }
+      }
+      let options;
+      if(!hasNature){
+        options=[{}];
+      } else if(carriers.length){
+        // 已有对性性格手能顶替时，直接顶替对应层级，不再另买性格手或退回 0V 起点。
+        options=carriers;
+      } else {
+        options=[];
+        const seenB=new Set();
+        for(const m of baseSources){
+          const g=materialGender(m);
+          if(k===1 && g!=='公') continue;
+          if(!m.natureOnly){
+            const info=bucketInfo(m);
+            // 0V（或没有目标项 V）的对性性格手本身就可以做 0V 起点，不需要它同时是主树个体素材。
+            if(info.em){
+              const av=availSpeciesFor(counts, speciesPlan, m);
+              if(!av.includes(m.species)) continue;
+            }
+          }
+          const key=mats.indexOf(m);
+          if(!seenB.has(key)){ seenB.add(key); options.push({base:m}); }
+        }
+        if(!options.length){
+          if(isFinite(priceNature)) options.push({buy:true});
+          else options.push({missing:true});
+        }
+      }
+      for(const opt of options){
+        let useCounts=counts, usePlan=speciesPlan;
+        let carrier=null, existing=null, carrierLevel=0;
+        let natureCost=0, buy=false, missing=false;
+        if(opt.carrier){
+          const r=reserveMaterial(counts, speciesPlan, opt.carrier);
+          if(!r.ok) continue;
+          useCounts=r.counts; usePlan=r.plan;
+          carrier=opt.carrier; carrierLevel=opt.carrierLevel;
+        } else if(opt.base){
+          existing=opt.base;
+          const carrierEm=existing.mask & targetMask;
+          if(!opt.base.natureOnly && carrierEm){
+            const r=reserveMaterial(counts, speciesPlan, opt.base);
+            if(!r.ok) continue;
+            useCounts=r.counts; usePlan=r.plan;
+          }
+        } else if(opt.buy){
+          natureCost=priceNature; buy=true;
+        } else if(opt.missing){
+          missing=true;
+        }
+        const natureMissing=needNature && (!targetNature || missing);
+        const natureLockCount=hasNature ? natureGenderLockCount(k, bs.randomFirst, carrierLevel) : 0;
+        const natureRandomCount=hasNature ? natureGenderRandomCount(k, bs.randomFirst, carrierLevel) : 0;
+        const natureInfo={need:needNature,target:targetNature,missing:natureMissing,existing,carrier,
+          carrierLevel,carrierEm:carrier?(carrier.mask & targetMask):0,cost:natureCost,buy,
+          lockMale:hasNature,lockCount:natureLockCount,randomCount:natureRandomCount,randomFirst:bs.randomFirst};
+        const stock=countsStock(useCounts);
+        const tree=buildFlowTree(order, k, k-1, stock);
+        const gender=resolveTreeGenders(tree, order, useCounts, priceFor, true, bs.finalLockMother, tfMasksOf(useCounts,usePlan));
+        if(!gender.ok) continue;
+        const spineLeaf=markMaternalSpine(tree);
+        if(!spineLeaf) continue;
+        if(!assignPrebuiltSpecies(tree, useCounts, usePlan, spineLeaf)) continue;
+        const lb=leafBuyPlan(tree, order);
+        const leafCost=lb.buys.reduce((s,b)=>s+(isFinite(b.cost)?b.cost:0),0);
+        const breeds=breedCountOf(tree);
+        const powerCounts=powerItemCountsForTree(tree, order);
+        const powerItems=Object.values(powerCounts).reduce((s,n)=>s+n,0);
+        const powerItemsSafe=powerItems||2*breeds;
+        const batchInfo=batchScheduleForTree(tree, order, bs.parallel, bs.randomFirst, bs.finalLockMother);
+        const genderFeeCount=batchInfo.lockedCount+batchInfo.finalLockedCount+natureLockCount;
+        const genderFees=genderFeeCount*gf;
+        const cost=leafCost + natureCost + powerItemsSafe*pp + genderFees;
+        const saved=tree.saved||0;
+        const candidate={order,tree,base,stock,spineLeaf,buys:lb.buys,cost,leafCost,breeds,powerCounts,
+          powerItems:powerItemsSafe,genderFees,genderFeeCount,saved,missingPrice:lb.missingPrice,nature:natureInfo,
           batchRounds:batchInfo.batches.length,batchFirstCount:batchInfo.firstCount,batchInfo};
+        const better=(a,b)=>{
+          if(!b) return true;
+          if(a.cost!==b.cost) return a.cost<b.cost;
+          if(a.saved!==b.saved) return a.saved>b.saved;
+          if((a.nature.carrierLevel||0)!==(b.nature.carrierLevel||0)) return (a.nature.carrierLevel||0)>(b.nature.carrierLevel||0);
+          return a.batchRounds<b.batchRounds;
+        };
+        if(carrier){
+          if(better(candidate,bestCarrier)) bestCarrier=candidate;
+        } else if(!bestCarrier){
+          // 只要某一种排序/候选能让已有对性性格手直接顶替，优先采用顶替方案。
+        }
+        if(!bestCarrier && better(candidate,best)) best=candidate;
       }
     }
-    return best;
+    return bestCarrier || best;
   };
   return searchFlowAvailability(genderBase, evalState, (a,b)=>{
     if(a.cost!==b.cost) return a.cost<b.cost;
@@ -1594,6 +1744,13 @@ function renderBuyPlan(){
   });
   const totalPowerCount=Object.values(plan.powerCounts||{}).reduce((a,b)=>a+b,0);
   const orderText=plan.order.map(s=>s.label).join(' → ');
+  let natureDesc='';
+  if(plan.nature && plan.nature.need && plan.nature.target && plan.nature.carrier){
+    const cg=materialGender(plan.nature.carrier);
+    const cb=natureCarrierBadge(plan.order, plan.nature);
+    const cpv=statNames(cb.stats);
+    natureDesc=`；已有对性性格手 <b>${plan.nature.carrier.species||'素材'}</b>（${cb.v}V ${cpv}${cg?' · '+cg:''}）直接顶替对应性格手节点${plan.nature.lockCount?`，其上性格分支仍需 ${plan.nature.lockCount} 个锁性别蛋${plan.nature.randomCount?`、${plan.nature.randomCount} 个可随机蛋`:''}`:'，性格分支无需再合成'}`
+  }
   let html='<div class="buy-plan"><h3>最省购买方案</h3>';
   if(!totalLeafCount){
     html+='<div>现有素材已覆盖当前目标树，<b>还需买 0 只 1V 素材</b>。</div>';
@@ -1601,7 +1758,12 @@ function renderBuyPlan(){
     html+=`<div>还需买 <b>${totalLeafCount}</b> 只 1V 素材（已分公母；其中目标成品叶 ${leafTargetCount} 只）：</div><div class="buy-list">${lines.join('')}</div>`;
   }
   if(plan.nature && plan.nature.need){
-    if(plan.nature.existing){
+    if(plan.nature.carrier){
+      const cg=materialGender(plan.nature.carrier);
+      const cb=natureCarrierBadge(plan.order, plan.nature);
+      const cpv=statNames(cb.stats);
+      html+=`<div>性格手（${plan.nature.target}）：已有 <b>${plan.nature.carrier.species||'素材'}</b>（对性 ${cb.v}V ${cpv}${cg?' · '+cg:''}）直接顶替对应性格手节点，购买成本 0；${plan.nature.lockCount?`其上性格分支仍需 ${plan.nature.lockCount} 个锁性别蛋${plan.nature.randomCount?`、${plan.nature.randomCount} 个可随机蛋`:''}`:'该节点已由你的成品性格手满足，不再生成上面的性格合成蛋'}。</div>`;
+    } else if(plan.nature.existing){
       html+=`<div>性格手（${plan.nature.target}）：已有 <b>${plan.nature.existing.species||'素材'}</b>可直接作为性格手树的起点，购买成本 0；性格分支合成蛋均计锁性别费。</div>`;
     } else if(plan.nature.buy){
       html+=`<div>性格手（${plan.nature.target}，0V/任意） ×1：<b>${fmt(plan.nature.cost)}</b>（性格分支合成蛋均计锁性别费）</div>`;
@@ -1619,7 +1781,7 @@ function renderBuyPlan(){
       : '最终目标不锁性别';
     html+=`<div style="margin-top:8px">最省操作顺序：<b>${orderText}</b></div>
       <div>孵蛋 <b>${plan.breeds}</b> 次 · 并行约 <b>${plan.batchRounds||'—'}</b> 批 · 力量道具 <b>${plan.powerItems}</b> 个 · 锁性别蛋 <b>${plan.genderFeeCount||0}</b> 个${plan.nature&&plan.nature.lockCount?`（含性格分支 ${plan.nature.lockCount} 个）`:''} · 性别指定费 <b>${fmt(plan.genderFees)}</b></div>
-      <div style="color:#667085">${bsNote.randomFirst ? `只有非母方链的 2V、3V 合成对可随机第 1 只（${plan.batchFirstCount||0} 个，孵化后填实际性别），第 2 只自动锁相反性别；目标母方链全锁；与已有素材配对的另一只直接锁相反性别；4V 及以上中间蛋锁性别` : '所有中间蛋均锁定性别：每对母方锁母（决定种类）、公方锁公（不决定种类），均计性别指定费'}；${finalLockNote}${plan.nature&&plan.nature.lockCount?(plan.nature.randomFirst?'；性格分支只有最终性格手锁公（计性别指定费），前面的合成蛋可随机性别省费，配对的另一只自动锁相反性别':'；性格分支最终性格手锁公，其余合成蛋均锁性别并计性别指定费'):''}。整棵树只保留一叶目标成品，其余使用同蛋组素材。按当前并行设置估算。</div>
+      <div style="color:#667085">${bsNote.randomFirst ? `只有非母方链的 2V、3V 合成对可随机第 1 只（${plan.batchFirstCount||0} 个，孵化后填实际性别），第 2 只自动锁相反性别；目标母方链全锁；与已有素材配对的另一只直接锁相反性别；4V 及以上中间蛋锁性别` : '所有中间蛋均锁定性别：每对母方锁母（决定种类）、公方锁公（不决定种类），均计性别指定费'}；${finalLockNote}${natureDesc}${!natureDesc&&plan.nature&&plan.nature.lockCount?(plan.nature.randomFirst?'；性格分支只有最终性格手锁公（计性别指定费），前面的合成蛋可随机性别省费，配对的另一只自动锁相反性别':'；性格分支最终性格手锁公，其余合成蛋均锁性别并计性别指定费'):''}。整棵树只保留一叶目标成品，其余使用同蛋组素材。按当前并行设置估算。</div>
       <div class="buy-list">${powerLines.join('')}</div>
       <div>力量道具合计：<b>${totalPowerCount}</b> 个 × ${fmt(pp)} = <b>${fmt(totalPowerCount*pp)}</b>（六种力量道具同价）</div>
       ${document.getElementById('needNature').checked ? '<div style="color:#667085">另需不变之石：保性格手树按每代 1 个估算；若已有高 V 目标性格素材可减少。</div>' : ''}
@@ -1629,9 +1791,13 @@ function renderBuyPlan(){
   html+='</div>';
   box.innerHTML=html;
 }
-function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo, doneCtx){
+function renderNatureSvg(order, targetNature, natureInfo, mainTree, batchInfo, doneCtx){
   const k=order.length;
   const randomFirst=batchSettings().randomFirst;
+  const targetDex=findDex((document.getElementById('targetName')||{}).value||'');
+  const natureEx=natureInfo && natureInfo.existing ? natureInfo.existing : null;
+  const prebuiltCarrier=natureInfo && natureInfo.carrier ? natureInfo.carrier : null;
+  const startLevel=prebuiltCarrier ? Math.max(1, Math.min(k-1, Number(natureInfo.carrierLevel)||1)) : 0;
   const nodeW=230, nodeH=34, padX=84, padY=34, levelGap=266, rowH=42;
   const makePrefix=j=>{
     const p=buildFlowTree(order,j,j-1,{});
@@ -1641,11 +1807,24 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo, don
   };
   const exGender=natureEx?materialGender(natureEx):'';
   const baseGender=k===1 ? '公' : ((exGender==='公'||exGender==='母') ? exGender : '母');
-  const baseNature={
-    kind:'baseNature', finalLock:k===1,
-    gender:baseGender, genderLocked:k===1,
-    sub:natureEx ? `已有：${natureEx.species||'素材'}${baseGender?'·'+baseGender:''}` : `采购：0V/任意·${baseGender}`
-  };
+  let baseNature=null;
+  let carrier;
+  if(startLevel>0){
+    const cg=materialGender(prebuiltCarrier);
+    const carrierBadge=natureCarrierBadge(order, natureInfo);
+    carrier={
+      kind:'naturePrebuilt', level:startLevel, vLevel:carrierBadge.v, prefix:carrierBadge.stats,
+      gender:cg, species:prebuiltCarrier.species||'素材',
+      isTargetSpecies:isTargetSpecies(prebuiltCarrier,targetDex),
+      natureKey:'c'+startLevel, children:null
+    };
+  } else {
+    baseNature={
+      kind:'baseNature', finalLock:k===1,
+      gender:baseGender, genderLocked:k===1,
+      sub:natureEx ? `已有：${natureEx.species||'素材'}${baseGender?'·'+baseGender:''}` : `采购：0V/任意·${baseGender}`
+    };
+  }
   const natureRandomByNode=new Map();
   const natureAutoByNode=new Map();
   const natureLockedNodes=new Set();
@@ -1655,19 +1834,35 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo, don
   const markRandom=(node,label)=>{ natureRandomByNode.set(node,node.natureKey); natureRandomList.push({node,key:node.natureKey,label}); };
   const markAuto=(node,randomKey,label)=>{ natureAutoByNode.set(node,{randomKey}); natureAutoList.push({node,key:node.natureKey,randomKey,label}); };
   const keyTree=(node,path)=>{ node.natureKey=path; if(node.children) node.children.forEach((c,ci)=>keyTree(c,path+'-'+ci)); };
-  baseNature.natureKey='base';
-  if(k===1) natureLockedNodes.add(baseNature);
-  let carrier=baseNature;
   const naturePrefixRoots=[];
-  for(let i=0;i<k-1;i++){
-    const prev=carrier;
-    const nonNature=makePrefix(i+1);
-    keyTree(nonNature,'p'+(i+1));
-    naturePrefixRoots.push({level:i+1, root:nonNature});
-    carrier={kind:'natureCarrier', level:i+1, prefix:order.slice(0,i+1), finalLock:i+1===k-1, newStat:order[i], natureKey:'c'+(i+1), children:[prev,nonNature]};
-    if(i+1===k-1){ carrier.gender='公'; carrier.genderLocked=true; }
-    else if(!randomFirst){ carrier.gender='母'; carrier.genderLocked=true; natureLockedNodes.add(carrier); }
-    else { carrier.gender=''; carrier.genderLocked=false; markRandom(carrier,`性格手 · ${carrier.level}V ${statNames(carrier.prefix)} + 性格`); }
+  if(startLevel>0){
+    // 已有对性性格手直接顶替第 startLevel 层性格手节点，下面的 0V 起点和前缀子树不再生成。
+    for(let i=startLevel;i<k-1;i++){
+      const prev=carrier;
+      const nonNature=makePrefix(i+1);
+      keyTree(nonNature,'p'+(i+1));
+      naturePrefixRoots.push({level:i+1, root:nonNature, fixedParentGender:i===startLevel?(carrier.gender||''):''});
+      const next={kind:'natureCarrier', level:i+1, prefix:order.slice(0,i+1), finalLock:i+1===k-1, newStat:order[i], natureKey:'c'+(i+1), children:[prev,nonNature]};
+      if(i+1===k-1){ next.gender='公'; next.genderLocked=true; }
+      else if(!randomFirst){ next.gender='母'; next.genderLocked=true; natureLockedNodes.add(next); }
+      else { next.gender=''; next.genderLocked=false; markRandom(next,`性格手 · ${next.level}V ${statNames(next.prefix)} + 性格`); }
+      carrier=next;
+    }
+  } else {
+    baseNature.natureKey='base';
+    if(k===1) natureLockedNodes.add(baseNature);
+    carrier=baseNature;
+    for(let i=0;i<k-1;i++){
+      const prev=carrier;
+      const nonNature=makePrefix(i+1);
+      keyTree(nonNature,'p'+(i+1));
+      naturePrefixRoots.push({level:i+1, root:nonNature, fixedParentGender:''});
+      const next={kind:'natureCarrier', level:i+1, prefix:order.slice(0,i+1), finalLock:i+1===k-1, newStat:order[i], natureKey:'c'+(i+1), children:[prev,nonNature]};
+      if(i+1===k-1){ next.gender='公'; next.genderLocked=true; }
+      else if(!randomFirst){ next.gender='母'; next.genderLocked=true; natureLockedNodes.add(next); }
+      else { next.gender=''; next.genderLocked=false; markRandom(next,`性格手 · ${next.level}V ${statNames(next.prefix)} + 性格`); }
+      carrier=next;
+    }
   }
   if(!randomFirst){
     const assignNatureRoles=(node,forcedGender)=>{
@@ -1682,13 +1877,20 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo, don
     };
     naturePrefixRoots.forEach(item=>{
       if(item.level===1) assignNatureRoles(item.root, oppositeGender(baseGender));
+      else if(item.fixedParentGender) assignNatureRoles(item.root, oppositeGender(item.fixedParentGender));
       else assignNatureRoles(item.root, '公');
     });
   } else {
     naturePrefixRoots.forEach(item=>{
       const i=item.level;
       if(i===1){ item.root.gender=oppositeGender(baseGender); return; }
-      markAuto(item.root,'c'+(i-1),plainLabel(item.root));
+      if(item.fixedParentGender){
+        item.root.gender=oppositeGender(item.fixedParentGender);
+        item.root.genderLocked=true;
+        natureLockedNodes.add(item.root);
+      } else {
+        markAuto(item.root,'c'+(i-1),plainLabel(item.root));
+      }
       const assignPlain=node=>{
         if(!node || !node.children || node.children.length!==2) return;
         const c1=node.children[0], c2=node.children[1];
@@ -1807,6 +2009,10 @@ function renderNatureSvg(order, targetNature, natureEx, mainTree, batchInfo, don
         sub = `采购${targetShort}1V · 目标成品`;
       }
       if(n===mainProduct) sub='主树成品 · 母方 · 不保性格';
+    } else if(n.kind==='naturePrebuilt'){
+      label=`${n.vLevel||n.level}V ${statNames(n.prefix)} + 性格`;
+      cls='tree-node prebuilt';
+      sub=`${n.isTargetSpecies?'目标成品素材':'同蛋组素材'}：${n.species||'素材'} · ${n.gender||'性别未填'}`;
     } else if(n.kind==='baseNature'){
       label=`0V ${targetNature} 性格手`;
       sub=n.sub;
@@ -2119,6 +2325,18 @@ function renderFlowBatches(plan, order, batchInfo, bs){
   const finalLocked = !!batchInfo.finalLockedCount;
   const natureLockCount = (plan.nature && plan.nature.lockCount) || 0;
   const natureRandomCount = (plan.nature && plan.nature.randomCount) || 0;
+  let natureSummary='';
+  if(plan.nature && plan.nature.need && plan.nature.target && plan.nature.carrier){
+    const cb=natureCarrierBadge(plan.order, plan.nature);
+    const lvText=`${cb.v}V ${statNames(cb.stats)}`;
+    if(natureLockCount){
+      natureSummary=`已有对性性格手直接顶替 <b>${lvText}</b> 性格手节点；其上<b>性格分支另计 ${natureLockCount} 个锁性别蛋</b>（${plan.nature.randomFirst?`另有 ${natureRandomCount} 个可随机性别，配对另一只自动锁相反性别`:'其余均锁性别'}）。`;
+    } else {
+      natureSummary=`<b>已有对性性格手直接顶替 ${lvText} 性格手节点</b>，该节点不再需要合成，性格分支无额外性别费。`;
+    }
+  } else if(natureLockCount){
+    natureSummary=`<b>性格分支另计 ${natureLockCount} 个锁性别蛋</b>（${plan.nature && plan.nature.randomFirst?`最终性格手锁公；另外 ${natureRandomCount} 个可随机性别，配对另一只自动锁相反性别`:'含最终性格手锁公；其余均锁性别'}）。`;
+  }
   const finalSummary = finalLocked
     ? `，最终目标 <b>${batchInfo.finalLockedCount}</b> 个锁母（计 <b>${batchInfo.finalLockedCount}</b> 次性别费），共需计费 <b>${batchInfo.genderFeeCount}</b> 个`
     : `，最终目标 <b>${batchInfo.finalCount}</b> 个不锁性别`;
@@ -2160,7 +2378,7 @@ function renderFlowBatches(plan, order, batchInfo, bs){
   });
   const conflictText = conflicts.length ? `<div class="batch-warn">配对提醒：${conflicts.join('；')} 需要一公一母，建议调整配对或补一只锁性别蛋。</div>` : '';
   wrap.innerHTML = `<div class="batch-box"><h3>并行孵化排程（主 31 项树）</h3>
-    <div class="batch-summary">共 <b>${batchInfo.total}</b> 个蛋，依赖分 <b>${batchInfo.batches.length}</b> 批；最多同时孵 <b>${bs.parallel}</b> 个。${bs.randomFirst?`仅非目标母方链的 2V、3V 合成对可随机第 1 只（共 <b>${batchInfo.firstCount}</b> 个，孵化后填实际性别），第 2 只自动锁相反性别；目标母方链全部锁母/公、4V 及以上中间蛋锁性别。合计中间锁性别 <b>${batchInfo.lockedCount}</b> 个`:`所有中间蛋均锁定性别：每对母方锁母、公方锁公（共 <b>${batchInfo.lockedCount}</b> 个计性别费）`}${finalSummary}。${natureLockCount?`<b>性格分支另计 ${natureLockCount} 个锁性别蛋</b>（${plan.nature && plan.nature.randomFirst?`最终性格手锁公；另外 ${natureRandomCount} 个可随机性别，配对另一只自动锁相反性别`:'含最终性格手锁公；其余均锁性别'}）。`:''}整棵树只保留一叶目标成品，其余直接用同蛋组素材。${forcedText}</div>
+    <div class="batch-summary">共 <b>${batchInfo.total}</b> 个蛋，依赖分 <b>${batchInfo.batches.length}</b> 批；最多同时孵 <b>${bs.parallel}</b> 个。${bs.randomFirst?`仅非目标母方链的 2V、3V 合成对可随机第 1 只（共 <b>${batchInfo.firstCount}</b> 个，孵化后填实际性别），第 2 只自动锁相反性别；目标母方链全部锁母/公、4V 及以上中间蛋锁性别。合计中间锁性别 <b>${batchInfo.lockedCount}</b> 个`:`所有中间蛋均锁定性别：每对母方锁母、公方锁公（共 <b>${batchInfo.lockedCount}</b> 个计性别费）`}${finalSummary}。${natureSummary}整棵树只保留一叶目标成品，其余直接用同蛋组素材。${forcedText}</div>
     <div class="batch-legend">${bs.randomFirst?'<span><span class="dot random"></span>随机性别（2V、3V 合成对第1只，孵化后填实际性别·绿色）</span>':''}<span><span class="dot locked"></span>锁性别（母方锁母 / 公方锁公 / 配对自动锁·紫色）</span><span><span class="dot final"></span>最终目标（${finalLocked?'锁母':'不锁性别'}·蓝色）</span><span><span class="dot" style="background:#f59e0b"></span>已有素材（橙色）</span></div>
     ${batchInfo.batches.length?`<div class="table-wrap batch-table"><table class="price-table"><thead><tr><th>批次</th><th>层级</th><th>蛋数</th><th>性别策略</th><th>内容</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
     ${batchInfo.firstTasks.length?`<div style="margin-top:8px"><b>① 随机蛋填写实际性别（孵化后填写）</b> <span style="color:#667085">公 ${male} / 母 ${female} / 未填 ${unknown}</span><div class="batch-first-list">${firstRows}</div>${autoRows?`<div style="margin-top:8px"><b>② 配对锁定（根据①自动填写，不用手选）</b><div class="batch-first-list">${autoRows}</div></div>`:''}${conflictText}</div>`:''}
@@ -2228,9 +2446,8 @@ function renderFlow(){
     (plan.saved ? ` · 已用你的素材顶替 <b>${plan.saved}</b> 个 1V 叶、省 <b>${plan.tree.savedBreeds}</b> 次孵蛋（橙色节点）` : ' · 树里暂时没用上你的库存素材（橙色节点）') +
     ` · 当前树 ${batchInfo.total} 个蛋，按 ${bs.parallel} 蛋并行约 <b>${batchInfo.batches.length}</b> 批`;
   renderFlowBatches(plan, order, batchInfo, bs);
-  const natureEx = plan.nature && plan.nature.existing ? plan.nature.existing : null;
   tree.innerHTML = needNature && targetNature
-    ? renderNatureSvg(order, targetNature, natureEx, plan.tree, batchInfo, doneCtx)
+    ? renderNatureSvg(order, targetNature, plan.nature, plan.tree, batchInfo, doneCtx)
     : renderFlowSvg(plan.tree, order, null, batchInfo, doneCtx);
   const nextScroll = tree.querySelector('.tree-scroll');
   if(nextScroll){
