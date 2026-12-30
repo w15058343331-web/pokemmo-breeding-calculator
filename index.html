@@ -39,6 +39,12 @@
   .stat-check{display:flex;align-items:center;gap:7px;margin:0;padding:9px 10px;border:1px solid #e4e9f2;border-radius:10px;background:#fbfcfe;font-size:13px;font-weight:600;cursor:pointer;user-select:none}
   .stat-check input{width:auto;margin:0}
   .stat-check:has(input:checked){border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}
+  .gender-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .gender-choices label{display:flex;align-items:center;justify-content:center;gap:8px;margin:0;padding:9px 10px;border:1px solid #d7deea;border-radius:10px;background:#fff;font-size:13px;font-weight:700;cursor:pointer;user-select:none;transition:border-color .15s,background .15s,color .15s}
+  .gender-choices label input{width:17px;height:17px;margin:0;cursor:pointer;accent-color:var(--primary)}
+  .gender-choices label:has(input:checked){border-color:var(--primary);background:#eff6ff;color:#1d4ed8;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+  .gender-choices label:has(input:focus-visible){outline:2px solid #93c5fd;outline-offset:2px}
+  .req{color:var(--red);font-weight:800}
   .check-line{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px;cursor:pointer}
   .check-line input{width:auto;margin:0}
   .info{font-size:12px;color:#667085;line-height:1.55;margin-top:5px;min-height:18px}
@@ -63,6 +69,7 @@
   .mat-title{min-width:0}
   .mat-name{font-size:13px;font-weight:750;color:#172033;line-height:1.35;overflow-wrap:anywhere}
   .gender-tag{display:inline-block;font-size:11px;color:#344054;background:#eef2f6;border-radius:999px;padding:1px 6px;margin-left:2px}
+  .gender-tag.missing,.tag.missing{background:var(--redbg);color:var(--red)}
   .mat-egg{font-size:10.5px;color:#667085;margin-top:2px;font-weight:500;line-height:1.4}
   .mat-detail{font-size:11px;color:#475467;line-height:1.65;display:flex;flex-wrap:wrap;gap:3px;align-items:center}
   .mat-detail .tag{margin-right:0}
@@ -228,12 +235,11 @@
             <select id="matNature"></select>
           </div>
           <div>
-            <label for="matGender">性别</label>
-            <select id="matGender">
-              <option value="">未指定 / 任意</option>
-              <option value="公">公</option>
-              <option value="母">母</option>
-            </select>
+            <label id="matGenderLabel">性别 <span class="req">*</span>（必选）</label>
+            <div class="gender-choices" id="matGenderGroup" role="radiogroup" aria-labelledby="matGenderLabel">
+              <label><input type="radio" name="matGender" value="公" required><span>公</span></label>
+              <label><input type="radio" name="matGender" value="母" required><span>母</span></label>
+            </div>
           </div>
         </div>
         <div class="row-gap">
@@ -470,6 +476,8 @@ function loadMats(){
   try { const a=JSON.parse(localStorage.getItem(STORE_KEY)||'[]'); return Array.isArray(a)?a:[]; }
   catch(e){ return []; }
 }
+function materialGender(m){ return m && (m.gender==='公'||m.gender==='母') ? m.gender : ''; }
+function matsMissingGender(){ return mats.filter(m=>!materialGender(m)); }
 let mats = loadMats();
 let editIndex = -1;
 function saveMats(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(mats)); }catch(e){} }
@@ -568,16 +576,18 @@ function renderMats(){
     return;
   }
   const total = mats.reduce((s,m)=>s+(Number(m.count)||0),0);
-  summary.textContent = `共 ${mats.length} 种 / ${total} 只`;
+  const missingGenderCount = matsMissingGender().length;
+  summary.textContent = `共 ${mats.length} 种 / ${total} 只${missingGenderCount?` · ${missingGenderCount} 条待补选性别`:''}`;
   wrap.innerHTML = mats.map((m,idx)=>{
     const d = findDex(m.species);
     const egg = d ? eggLabel(d.egg) : '';
     const spr = spriteUrl(m.species);
+    const gender = materialGender(m);
     return `<div class="mat-item">
       <div class="mat-head">
         ${spr?`<img class="mat-sprite" src="${spr}" alt="${m.species}" loading="lazy" onerror="this.style.visibility='hidden'">`:'<div class="mat-sprite mat-sprite-fallback">?</div>'}
         <div class="mat-title">
-          <div class="mat-name">${m.species}${m.gender?` <span class="gender-tag">${m.gender}</span>`:''}</div>
+          <div class="mat-name">${m.species}${gender?` <span class="gender-tag">${gender}</span>`:' <span class="gender-tag missing">性别未填</span>'}</div>
           <div class="mat-egg">${egg?`蛋组：${egg}`:'蛋组未知'}</div>
         </div>
       </div>
@@ -586,7 +596,7 @@ function renderMats(){
         ${m.nature?`<span class="tag nature">${m.nature}</span>`:''}
         ${m.hidden?'<span class="tag ha">隐藏特性</span>':''}
         ${m.natureOnly?'<span class="tag nature-only">仅性格手</span>':''}
-        ${m.gender?`<span class="tag">${m.gender}</span>`:''}
+        ${gender?`<span class="tag">${gender}</span>`:'<span class="tag missing">请编辑补选公/母</span>'}
         <span class="mat-count">×${m.count}</span>
       </div>
       <div class="mat-actions">
@@ -615,7 +625,7 @@ function resetMatForm(){
   document.getElementById('matNature').value='';
   document.getElementById('matHA').checked=false;
   document.getElementById('matNatureOnly').checked=false;
-  document.getElementById('matGender').value='';
+  document.querySelectorAll('input[name="matGender"]').forEach(r=>r.checked=false);
   const addBtn = document.getElementById('addMat');
   if(addBtn) addBtn.textContent='加入素材列表';
   const cancel = document.getElementById('cancelEdit');
@@ -631,7 +641,7 @@ function startEdit(idx){
   updateMatInfo();
   document.getElementById('matCount').value = m.count || 1;
   document.getElementById('matNature').value = m.nature || '';
-  document.getElementById('matGender').value = m.gender || '';
+  document.querySelectorAll('input[name="matGender"]').forEach(r=>{ r.checked = r.value === materialGender(m); });
   document.getElementById('matHA').checked = !!m.hidden;
   document.getElementById('matNatureOnly').checked = !!m.natureOnly;
   document.querySelectorAll('.mat-stat').forEach(cb=>{
@@ -649,12 +659,14 @@ function addMaterial(){
   const mask = readStats('mat-stat');
   const count = Math.max(1, parseInt(document.getElementById('matCount').value,10)||1);
   const nature = document.getElementById('matNature').value;
-  const gender = document.getElementById('matGender').value;
+  const genderChoice = document.querySelector('input[name="matGender"]:checked');
+  const gender = genderChoice ? genderChoice.value : '';
   const hidden = document.getElementById('matHA').checked;
   const natureOnly = document.getElementById('matNatureOnly').checked;
   if(!name){ alert('请填写素材宠物名'); return; }
   if(!d){ alert('图鉴中没有找到这个宠物名，请从下拉列表选择中文/英文名'); return; }
   if(!mask){ alert('请至少勾选一个 31 项'); return; }
+  if(!gender){ alert('请勾选素材性别：公 或 母'); return; }
   const item = {species:d.zh, mask, count, nature, gender, hidden, natureOnly};
   if(editIndex >= 0 && mats[editIndex]){
     mats[editIndex] = item;
@@ -668,7 +680,13 @@ function addMaterial(){
 function calc(){
   const t = readStats('target-stat'), k = bitCount(t);
   const res = document.getElementById('result');
+  const missingGender = matsMissingGender();
   renderBuyPlan();
+  if(missingGender.length){
+    res.className='result warn';
+    res.innerHTML=`<h3>结果</h3><div class="big">有素材还没选公母</div><div class="note">${missingGender.map(m=>m.species).join('、')} 还没勾选性别，请点素材列表里的“编辑”补选公/母后再计算。</div>`;
+    return;
+  }
   if(!k){ res.className='result warn'; res.innerHTML='<h3>结果</h3><div class="big">先勾目标 31 项</div>'; return; }
   const needNature = document.getElementById('needNature').checked;
   const needHA = document.getElementById('needHA').checked;
@@ -1068,6 +1086,8 @@ function syncStatPriceRows(){
 function renderBuyPlan(){
   const box=document.getElementById('buyPlan');
   if(!box) return;
+  const missingGender = matsMissingGender();
+  if(missingGender.length){ box.innerHTML=`<div class="buy-plan"><h3>最省购买方案</h3><div class="note" style="color:#b42318">有 ${missingGender.length} 条素材还没选公/母，请在素材列表点“编辑”补选后再计算。</div></div>`; return; }
   const stats=flowStats();
   if(!stats.length){ box.innerHTML='<div class="buy-plan"><h3>最省购买方案</h3><div class="note">先到上方勾选目标 31 项。</div></div>'; return; }
   const targetMask=readStats('target-stat');
@@ -1336,6 +1356,16 @@ function renderFlow(){
   const natureDiv = document.getElementById('flowNature');
   const natureNote = document.getElementById('flowNatureNote');
   const batches = document.getElementById('flowBatches');
+  const missingGender = matsMissingGender();
+  if(missingGender.length){
+    sub.textContent = `有 ${missingGender.length} 条素材还没选公/母，请先在“素材 / 造价计算”页点“编辑”补选。`;
+    tree.innerHTML = `<div class="empty">${missingGender.map(m=>m.species).join('、')} 待补选性别，补选后显示孵蛋流程</div>`;
+    inv.innerHTML = '';
+    natureDiv.innerHTML = '';
+    natureNote.textContent = '有素材尚未选择性别，补选后再生成保性格链。';
+    if(batches) batches.innerHTML = '';
+    return;
+  }
   if(!stats.length){
     sub.textContent = '先到“素材 / 造价计算”里勾选目标 31 项。';
     tree.innerHTML = '<div class="empty">未选择目标 31 项</div>';
