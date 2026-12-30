@@ -1506,9 +1506,10 @@ function cheapestFlowPlan(stats, targetMask, targetDex){
   const hasNature=needNature && !!targetNature;
   const pn=document.getElementById('priceNature');
   const priceNature=pn?parseFloat(pn.value):NaN;
-  // 已经带目标性格的库存（非“仅性格手”）可以凭自身 V 数直接顶替性格链上的对应节点。
+  // 已经带目标性格的库存——包括勾了“仅做性格手”的个体——都凭自身实际 V 数顶替性格链上的对应节点。
+  // “仅做性格手”只表示它不参与主树个体计算，不代表抹掉它的 V 数、强制当成 0V 起点。
   const natureSources = hasNature ? mats.filter(m=>
-    m.nature===targetNature && (Number(m.count)||0)>0 && !m.natureOnly &&
+    m.nature===targetNature && (Number(m.count)||0)>0 &&
     isCompatibleMaterial(m,targetDex) && (materialGender(m)==='公' || materialGender(m)==='母')
   ) : [];
   // 0V/任意性格手起点：所有带目标性格的兼容素材都可作为起点（含仅性格手）。
