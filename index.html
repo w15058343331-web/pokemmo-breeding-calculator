@@ -288,7 +288,7 @@
         <h2>6. 宝可梦图鉴 · 查蛋组</h2>
         <input type="text" id="dexSearch" list="dexList" placeholder="输入宠物名、英文、全拼或拼音缩写查蛋组">
         <div class="info" id="dexInfo"></div>
-        <div class="note">支持中文、英文、全拼或拼音首字母缩写（如 火神蛾：hse / huoshene；多边兽２型：dbs2x）。图鉴收录第 1～649 号（PokeMMO 现世代范围）。蛋组说明：子代随母方，孵蛋流程只用目标成品精灵本身（例如目标选象牙猪，就不会用小山猪、长毛猪或异种宝可梦）；每一步母方锁定目标成品·母（决定后代种类），公方锁定目标成品·公（不决定后代种类）。素材多出来的非目标 31 项不影响使用。</div>
+        <div class="note">支持中文、英文、全拼或拼音首字母缩写（如 火神蛾：hse / huoshene；多边兽２型：dbs2x）。图鉴收录第 1～649 号（PokeMMO 现世代范围）。蛋组说明：子代随母方，孵蛋流程只用目标成品精灵本身（例如目标选象牙猪，就不会用小山猪、长毛猪或异种宝可梦）；每一代的母方始终是目标成品（决定后代种类）。可勾选 2V、3V 随机性别省一点性别费，随机蛋也只会孵出目标成品。素材多出来的非目标 31 项不影响使用。</div>
       </section>
     </div>
   </div>
@@ -300,7 +300,7 @@
         <div class="section-sub" id="flowSub"></div>
         <div class="batch-controls" style="margin-top:10px">
           <div><label for="parallelEggs">同时孵蛋数（最多 8）</label><input id="parallelEggs" type="number" min="1" max="8" step="1" value="8"></div>
-          <div class="check-line" style="color:#344054">所有合成蛋均锁定性别：母方锁母（目标成品，决定后代种类），公方锁公（目标成品，不决定后代种类）</div>
+          <label class="check-line"><input id="firstBatchRandom" type="checkbox" checked> 2V、3V 双方都自己合成时，每对第 1 只随机性别（孵化后填实际性别，省一次性别费；第 2 只自动锁相反性别）</label>
           <label class="check-line"><input id="finalLockMother" type="checkbox" checked> 最终目标锁母（计 1 次性别指定费）</label>
         </div>
         <div id="flowBatches"></div>
@@ -514,6 +514,7 @@ function saveBatchSettings(){
     localStorage.setItem(BATCH_KEY, JSON.stringify({
       parallel: Math.max(1, Math.min(8, parseInt(pe && pe.value,10)||8)),
       randomFirst: !!(fr && fr.checked),
+      randomFirstV2: !!(fr && fr.checked),
       finalLockMother: !!(fl && fl.checked)
     }));
   }catch(e){}
@@ -1008,7 +1009,7 @@ function resolveTreeGenders(tree, order, avail, priceFor, optimize, finalLockMot
     d.nodes.forEach((n,i)=>{ n.gender=isMale.has(i)?'公':'母'; });
   });
   // 给所有合成节点分配父母角色：每一步都固定一公一母。
-  // 母方锁母（目标成品，决定后代种类），公方锁公（不决定后代种类）；不再让目标蛋随机性别。
+  // 先为合成节点分配可正常配对的一公一母方向（采购按最省价格选向）；随机蛋在批次排程里标记为第 1 只，由实际孵出性别决定，第 2 只自动锁相反性别。
   const childRoleCost=(node,g)=>{
     if(node.prebuilt) return node.gender===g ? 0 : Infinity;
     if(node.leaf){
@@ -1192,8 +1193,8 @@ function leafBuyPlan(tree, order){
   walk(tree);
   return {buys,missingPrice};
 }
-// 目标树不再使用随机性别：母方锁母（目标成品，决定种类），公方锁公（目标成品）。
-const RANDOM_PAIR_CHILD_LEVELS = new Set();
+// 2V、3V 双方都自己合成时，每对第 1 只可随机性别省一次性别费；所有素材仍只限目标成品。
+const RANDOM_PAIR_CHILD_LEVELS = new Set([2,3]);
 function batchGenderTotalsForTarget(k, finalLockMother=true){
   let random=0, locked=0;
   for(let childLevel=2; childLevel<=k-1; childLevel++){
@@ -1668,7 +1669,7 @@ function flowInvHtml(plan, targetMask, targetDex){
   walkTargetPath(plan.tree,[]);
   const targetPaths=[...targetPathSet];
   let html=`<b>你的素材列表如何进入这棵树：</b>按与目标 31 项的交集匹配（有效 V），多出来的非目标 31 项忽略、不会妨碍使用；目标要速度时，带额外特攻的“特攻+速度”象牙猪按“速度”进入可用池。`;
-  html+=`<br>配对规则：目标树只用目标成品精灵本身（${targetShort}）；同进化链的小山猪/长毛猪等未进化形或中间形态、异种宝可梦都不进入目标树。每一步母方锁定${targetShort}·母（决定后代种类），公方锁定${targetShort}·公（不决定后代种类），不再用随机性别。采购/新合成的目标素材按目标成品（${targetShort}）计，图上会标“目标成品”。`;
+  html+=`<br>配对规则：目标树只用目标成品精灵本身（${targetShort}）；同进化链的小山猪/长毛猪等未进化形或中间形态、异种宝可梦都不进入目标树。每一代的母方始终是目标成品（决定后代种类），公方不决定种类。2V、3V 双方都自己合成时可勾选随机性别，每对第 1 只免性别费、孵化后填实际性别，第 2 只自动锁相反性别；随机蛋也只会是目标成品。取消勾选后每一步母方锁母、公方锁公。采购/新合成的目标素材按目标成品（${targetShort}）计，图上会标“目标成品”。`;
   if(targetPaths.length) html+=`<br><b>目标成品叶的合成路径（从已有成品叶到最终成品）：</b>${targetPaths.join('；')}。`;
   html+=usedLabels.length ? `<br>已顶替节点（橙色）：${usedLabels.join('、')}。` : '<br>当前没有可匹配当前目标树的库存素材。';
   if(leftLabels.length) html+=`<br>未使用（多出来 / 当前方案没匹配上）：${leftLabels.join('、')}。`;
@@ -1728,7 +1729,7 @@ function renderFlowBatches(plan, order, batchInfo, bs){
   const conflictText = conflicts.length ? `<div class="batch-warn">配对提醒：${conflicts.join('；')} 需要一公一母，建议调整配对或补一只锁性别蛋。</div>` : '';
   wrap.innerHTML = `<div class="batch-box"><h3>并行孵化排程（主 31 项树）</h3>
     <div class="batch-summary">共 <b>${batchInfo.total}</b> 个蛋，依赖分 <b>${batchInfo.batches.length}</b> 批；最多同时孵 <b>${bs.parallel}</b> 个。${bs.randomFirst?`2V、3V 每对第 1 只随机（共 <b>${batchInfo.firstCount}</b> 个，孵化后填实际性别），第 2 只自动锁相反性别；4V 及以上中间蛋锁性别。合计中间锁性别 <b>${batchInfo.lockedCount}</b> 个`:`所有中间蛋均锁定性别：每对母方锁母、公方锁公（共 <b>${batchInfo.lockedCount}</b> 个计性别费）`}${finalSummary}。${forcedText}</div>
-    <div class="batch-legend"><span><span class="dot locked"></span>锁性别（母方锁母 · 决定种类 / 公方锁公 · 不决定种类·紫色）</span><span><span class="dot final"></span>最终目标（${finalLocked?'锁母':'不锁性别'}·蓝色）</span><span><span class="dot" style="background:#f59e0b"></span>已有目标成品（橙色）</span></div>
+    <div class="batch-legend">${bs.randomFirst?'<span><span class="dot random"></span>随机性别（2V、3V 双方都自合成时每对第 1 只·绿色）</span>':''}<span><span class="dot locked"></span>锁性别（母方锁母 / 公方锁公 / 配对自动锁·紫色）</span><span><span class="dot final"></span>最终目标（${finalLocked?'锁母':'不锁性别'}·蓝色）</span><span><span class="dot" style="background:#f59e0b"></span>已有目标成品（橙色）</span></div>
     ${batchInfo.batches.length?`<div class="table-wrap batch-table"><table class="price-table"><thead><tr><th>批次</th><th>层级</th><th>蛋数</th><th>性别策略</th><th>内容</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
     ${batchInfo.firstTasks.length?`<div style="margin-top:8px"><b>① 随机蛋填写实际性别（孵化后填写）</b> <span style="color:#667085">公 ${male} / 母 ${female} / 未填 ${unknown}</span><div class="batch-first-list">${firstRows}</div>${autoRows?`<div style="margin-top:8px"><b>② 配对锁定（根据①自动填写，不用手选）</b><div class="batch-first-list">${autoRows}</div></div>`:''}${conflictText}</div>`:''}
     <div style="color:#667085;margin-top:6px">${bs.randomFirst?'2V、3V 仅双方都自己合成时，每对第 1 只随机性别不计性别指定费；第 2 只自动锁成相反性别；与已有素材配对的另一只按已有素材公母直接锁相反性别并计费；4V 及以上中间蛋锁性别；':'所有合成蛋都锁定性别：母方锁母（目标成品，决定后代种类），公方锁公（目标成品，不决定后代种类），均计性别指定费；与已有目标成品配对的另一只按相反性别锁定并计费；'}${finalLocked?'最终目标锁母（计 1 次性别指定费）。':'最终目标不锁性别。'}${document.getElementById('needNature').checked?' 性格链另有额外步骤，尚未并入此主树批次数。':''}</div>
@@ -1851,7 +1852,7 @@ function init(){
   const fr = document.getElementById('firstBatchRandom');
   const fl = document.getElementById('finalLockMother');
   if(pe) pe.value = Math.max(1, Math.min(8, parseInt(savedBatch.parallel,10)||8));
-  if(fr) fr.checked = savedBatch.randomFirst !== false;
+  if(fr) fr.checked = savedBatch.randomFirstV2 !== false;
   if(fl) fl.checked = savedBatch.finalLockMother !== false;
   document.getElementById('needNature').addEventListener('change', e=>{
     document.getElementById('targetNature').disabled=!e.target.checked;
