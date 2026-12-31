@@ -32,8 +32,21 @@
   .stat-price-row input{height:30px;padding:4px 6px;font-size:12px}
   .buy-plan{margin-top:12px;border:1px solid #e4e9f2;border-radius:12px;padding:11px;background:#fbfcfe;font-size:12px;color:#344054;line-height:1.7}
   .buy-plan h3{font-size:13px;font-weight:750;color:#172033;margin:0 0 7px}
-  .buy-plan .buy-total{font-size:14px;font-weight:800;color:#1249d8}
-  .buy-plan .buy-list{margin-top:6px}
+.buy-plan .buy-total{font-size:14px;font-weight:800;color:#1249d8}
+.buy-plan .buy-list{margin-top:6px}
+.plan-compare{margin-top:12px;border:1px solid #e4e9f2;border-radius:12px;padding:11px;background:#fbfcfe;font-size:12px;color:#344054;line-height:1.7}
+.plan-compare h3{font-size:13px;font-weight:750;color:#172033;margin:0 0 5px}
+.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.plan-card{border:1px solid #dbe3f0;border-radius:10px;padding:9px 10px;background:#fff;min-width:0;display:flex;flex-direction:column}
+.plan-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.plan-head h4{margin:0;font-size:13px;font-weight:800;color:#172033}
+.plan-head span{font-size:11px;color:#667085}
+.plan-big{font-size:18px;font-weight:800;color:#1249d8;margin-top:4px}
+.plan-metrics{display:flex;flex-direction:column;gap:1px;margin-top:5px;color:#475467}
+.plan-metrics b{color:#172033}
+.plan-diff{color:#175cd3;margin-top:5px;font-weight:600}
+.plan-order{color:#667085;margin-top:4px;word-break:break-word}
+.plan-view{margin-top:7px;align-self:flex-start}
   .row-gap{margin-top:12px}
   .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .stat-check{display:flex;align-items:center;gap:7px;margin:0;padding:9px 10px;border:1px solid #e4e9f2;border-radius:10px;background:#fbfcfe;font-size:13px;font-weight:600;cursor:pointer;user-select:none}
@@ -194,7 +207,7 @@
    .batch-legend .dot.random{background:#16a34a}
    .batch-legend .dot.locked{background:#7c3aed}
    .batch-legend .dot.final{background:#1677ff}
-  @media(max-width:800px){.layout{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.metrics{grid-template-columns:1fr;gap:6px}}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.metrics{grid-template-columns:1fr;gap:6px}.plan-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -328,6 +341,7 @@
         <h2 id="flowTitle">孵蛋流程图 · 不保性格（只保 31 项）</h2>
         <div class="section-sub" id="flowSub"></div>
         <div class="batch-controls" style="margin-top:10px">
+          <div><label for="flowPlanMode">当前展示方案</label><select id="flowPlanMode"><option value="cost">最省钱</option><option value="eggs">最少孵蛋</option><option value="batches">最少批次</option></select></div>
           <div><label for="parallelEggs">同时孵蛋数（最多 8）</label><input id="parallelEggs" type="number" min="1" max="8" step="1" value="8"></div>
           <label class="check-line"><input id="firstBatchRandom" type="checkbox" checked> 非母方链的 2V、3V 合成对第 1 只可随机性别（孵化后填实际性别，省一次性别费；第 2 只自动锁相反性别；母方链全锁）</label>
           <label class="check-line"><input id="finalLockMother" type="checkbox" checked> 最终目标锁母（计 1 次性别指定费）</label>
@@ -1493,7 +1507,7 @@ function batchScheduleForTree(tree, order, parallel, randomFirst, finalLockMothe
     finalLockMother: finalLockedCount>0
   };
 }
-function cheapestFlowPlan(stats, targetMask, targetDex){
+function cheapestFlowPlan(stats, targetMask, targetDex, objective='cost'){
   const base=flowStockBase(targetMask, targetDex);
   const genderBase=flowGenderCounts(targetMask, targetDex);
   const speciesPlan=prebuiltSpeciesPlan(targetMask, targetDex);
@@ -1667,31 +1681,32 @@ function cheapestFlowPlan(stats, targetMask, targetDex){
         const candidate={order,tree,base,stock,spineLeaf,buys:lb.buys,cost,leafCost,breeds,powerCounts,
           powerItems:powerItemsSafe,genderFees,genderFeeCount,saved,missingPrice:lb.missingPrice,nature:natureInfo,
           batchRounds:batchInfo.batches.length,batchFirstCount:batchInfo.firstCount,batchInfo};
-        const better=(a,b)=>{
+        const planObjectiveBetter=(a,b,forCarrier)=>{
           if(!b) return true;
+          if(forCarrier){
+            const k=a.order.length;
+            const aFinal=(a.nature.carrierLevel||0)===k-1;
+            const bFinal=(b.nature.carrierLevel||0)===k-1;
+            // 现有对性性格手够做最后一个时，必须放在性格链最后一级，不能为了省钱把它降到中间层再合成一次。
+            if(aFinal!==bFinal) return aFinal;
+          }
+          if(objective==='eggs'){
+            if(a.breeds!==b.breeds) return a.breeds<b.breeds;
+          } else if(objective==='batches'){
+            if(a.batchRounds!==b.batchRounds) return a.batchRounds<b.batchRounds;
+            if(a.breeds!==b.breeds) return a.breeds<b.breeds;
+          }
           if(a.cost!==b.cost) return a.cost<b.cost;
           if(a.saved!==b.saved) return a.saved>b.saved;
           if((a.nature.carrierLevel||0)!==(b.nature.carrierLevel||0)) return (a.nature.carrierLevel||0)>(b.nature.carrierLevel||0);
           return a.batchRounds<b.batchRounds;
         };
         if(carrier){
-          const betterCarrier=(a,b)=>{
-            if(!b) return true;
-            const k=a.order.length;
-            const aFinal=(a.nature.carrierLevel||0)===k-1;
-            const bFinal=(b.nature.carrierLevel||0)===k-1;
-            // 现有对性性格手够做最后一个时，必须放在性格链最后一级，不能为了省钱把它降到中间层再合成一次。
-            if(aFinal!==bFinal) return aFinal;
-            if(a.cost!==b.cost) return a.cost<b.cost;
-            if(a.saved!==b.saved) return a.saved>b.saved;
-            if((a.nature.carrierLevel||0)!==(b.nature.carrierLevel||0)) return (a.nature.carrierLevel||0)>(b.nature.carrierLevel||0);
-            return a.batchRounds<b.batchRounds;
-          };
-          if(betterCarrier(candidate,bestCarrier)) bestCarrier=candidate;
+          if(planObjectiveBetter(candidate,bestCarrier,true)) bestCarrier=candidate;
         } else if(!bestCarrier){
           // 只要某一种排序/候选能让已有对性性格手直接顶替，优先采用顶替方案。
         }
-        if(!bestCarrier && better(candidate,best)) best=candidate;
+        if(!bestCarrier && planObjectiveBetter(candidate,best,false)) best=candidate;
       }
     }
     return bestCarrier || best;
@@ -1703,10 +1718,91 @@ function cheapestFlowPlan(stats, targetMask, targetDex){
   return searchFlowAvailability(genderBase, evalState, (a,b)=>{
     const ar=carrierRank(a), br=carrierRank(b);
     if(ar!==br) return ar>br;
+    if(objective==='eggs'){
+      if(a.breeds!==b.breeds) return a.breeds<b.breeds;
+    } else if(objective==='batches'){
+      if(a.batchRounds!==b.batchRounds) return a.batchRounds<b.batchRounds;
+      if(a.breeds!==b.breeds) return a.breeds<b.breeds;
+    }
     if(a.cost!==b.cost) return a.cost<b.cost;
     if(a.saved!==b.saved) return a.saved>b.saved;
     return a.batchRounds<b.batchRounds;
   });
+}
+let flowPlanSetCache={key:'',plans:null};
+function flowPlanCacheKey(stats,targetMask,targetDex){
+  const prices={};
+  stats.forEach(s=>{
+    const mi=document.getElementById(`sp-${s.key}-m`);
+    const fi=document.getElementById(`sp-${s.key}-f`);
+    prices[s.key]=[mi?mi.value:'',fi?fi.value:''];
+  });
+  return JSON.stringify({
+    stats:stats.map(s=>s.key), targetMask, targetId:targetDex?targetDex.id:'',
+    mats, prices,
+    power:(document.getElementById('pricePower')||{}).value,
+    gender:(document.getElementById('priceGender')||{}).value,
+    naturePrice:(document.getElementById('priceNature')||{}).value,
+    needNature:!!(document.getElementById('needNature')||{}).checked,
+    targetNature:(document.getElementById('targetNature')||{}).value,
+    bs:batchSettings()
+  });
+}
+function flowPlanSet(stats, targetMask, targetDex){
+  const key=flowPlanCacheKey(stats,targetMask,targetDex);
+  if(flowPlanSetCache.key===key && flowPlanSetCache.plans) return flowPlanSetCache.plans;
+  const plans={
+    cost:cheapestFlowPlan(stats,targetMask,targetDex,'cost'),
+    eggs:cheapestFlowPlan(stats,targetMask,targetDex,'eggs'),
+    batches:cheapestFlowPlan(stats,targetMask,targetDex,'batches')
+  };
+  flowPlanSetCache={key,plans};
+  return plans;
+}
+function planCostReady(plan){
+  return !!plan && !plan.missingPrice && !(plan.nature && plan.nature.missing);
+}
+function planComparisonHtml(plans){
+  const base=plans && plans.cost;
+  if(!base) return '';
+  const bs=batchSettings();
+  const defs=[
+    {mode:'cost',title:'最省钱',desc:'总价最低',big:p=>planCostReady(p)?fmt(p.cost):'待补价格'},
+    {mode:'eggs',title:'最少孵蛋',desc:'主树孵蛋次数最少',big:p=>`${p.breeds} 次`},
+    {mode:'batches',title:'最少批次',desc:'主树并行批次最少',big:p=>`${p.batchRounds} 批`}
+  ];
+  const cards=defs.map(def=>{
+    const p=plans[def.mode]||base;
+    const available=def.mode==='cost'?planCostReady(p):true;
+    const parts=[];
+    if(def.mode!=='cost'){
+      if(p.breeds<base.breeds) parts.push(`少孵 ${base.breeds-p.breeds} 次`);
+      else if(p.breeds>base.breeds) parts.push(`多孵 ${p.breeds-base.breeds} 次`);
+      if(p.batchRounds<base.batchRounds) parts.push(`少 ${base.batchRounds-p.batchRounds} 批`);
+      else if(p.batchRounds>base.batchRounds) parts.push(`多 ${p.batchRounds-base.batchRounds} 批`);
+      if(planCostReady(p) && planCostReady(base)){
+        if(p.cost>base.cost+0.005) parts.push(`多花 ${fmt(p.cost-base.cost)}`);
+        else if(p.cost<base.cost-0.005) parts.push(`省 ${fmt(base.cost-p.cost)}`);
+      }
+    }
+    const diff=def.mode==='cost'?'基准方案':(parts.length?parts.join(' · '):'与最省钱方案相同');
+    return `<div class="plan-card">
+      <div class="plan-head"><h4>${def.title}</h4><span>${def.desc}</span></div>
+      <div class="plan-big">${available?def.big(p):'待补价格'}</div>
+      <div class="plan-metrics">
+        <span>总价 <b>${planCostReady(p)?fmt(p.cost):'待补'}</b></span>
+        <span>主树孵蛋 <b>${p.breeds} 次</b></span>
+        <span>主树批次 <b>${p.batchRounds} 批</b></span>
+      </div>
+      <div class="plan-diff">${diff}</div>
+      <div class="plan-order">操作顺序：${p.order.map(s=>s.label).join(' → ')}</div>
+      <button type="button" class="btn ghost mini plan-view" data-plan-mode="${def.mode}">查看这套流程</button>
+    </div>`;
+  }).join('');
+  return `<div class="plan-compare"><h3>三种方案对比</h3>
+    <div class="note">按当前已有素材、价格与并行设置计算。主树指“主 31 项树”；保性格分支的蛋另计。</div>
+    <div class="plan-grid">${cards}</div>
+  </div>`;
 }
 function renderStatPrices(){
   const wrap=document.getElementById('statPrices');
@@ -1738,7 +1834,8 @@ function renderBuyPlan(){
   if(!stats.length){ box.innerHTML='<div class="buy-plan"><h3>最省购买方案</h3><div class="note">先到上方勾选目标 31 项。</div></div>'; return; }
   const targetMask=readStats('target-stat');
   const targetDex=findDex(document.getElementById('targetName').value);
-  const plan=cheapestFlowPlan(stats, targetMask, targetDex);
+  const plans=flowPlanSet(stats, targetMask, targetDex);
+  const plan=plans.cost;
   if(!plan){ box.innerHTML='<div class="buy-plan"><div class="note">无法计算。</div></div>'; return; }
   const groups={};
   plan.buys.forEach(b=>{ const k=b.stat.key+'-'+b.gender; groups[k]=(groups[k]||0)+1; });
@@ -1776,7 +1873,7 @@ function renderBuyPlan(){
     const cpv=statNames(cb.stats);
     natureDesc=`；已有对性性格手 <b>${plan.nature.carrier.species||'素材'}</b>（${cb.v}V ${cpv}${cg?' · '+cg:''}）直接顶替对应性格手节点${plan.nature.lockCount?`，其上性格分支仍需 ${plan.nature.lockCount} 个锁性别蛋${plan.nature.randomCount?`、${plan.nature.randomCount} 个可随机蛋`:''}`:'，性格分支无需再合成'}`
   }
-  let html='<div class="buy-plan"><h3>最省购买方案</h3>';
+  let html=planComparisonHtml(plans)+'<div class="buy-plan"><h3>最省购买方案</h3>';
   if(!totalLeafCount){
     html+='<div>现有素材已覆盖当前目标树，<b>还需买 0 只 1V 素材</b>。</div>';
   } else {
@@ -2455,7 +2552,10 @@ function renderFlow(){
   }
   const targetMask = readStats('target-stat');
   const targetDex = findDex(document.getElementById('targetName').value);
-  const plan = cheapestFlowPlan(stats, targetMask, targetDex);
+  const modeSel=document.getElementById('flowPlanMode');
+  const mode=(modeSel&&modeSel.value)||'cost';
+  const plans=flowPlanSet(stats, targetMask, targetDex);
+  const plan=plans[mode]||plans.cost;
   if(!plan){
     sub.textContent = '无法计算当前孵蛋流程。';
     tree.innerHTML = '<div class="empty">无法计算</div>';
@@ -2470,6 +2570,7 @@ function renderFlow(){
   const fullBreeds = totalLeaves-1;
   const needNature = document.getElementById('needNature').checked;
   const targetNature = document.getElementById('targetNature').value;
+  const modeLabel={cost:'最省钱',eggs:'最少孵蛋',batches:'最少批次'}[mode]||'最省钱';
   const doneCtx = hashKey(`${targetDex?`id:${targetDex.id}`:`raw:${(document.getElementById('targetName').value||'').trim().toLowerCase()}`}|${targetMask}|${needNature?targetNature:''}`);
   const natureText = needNature ? ` + 性格（${targetNature || '未选择'}）` : '';
   const flowTitle = document.getElementById('flowTitle');
@@ -2486,7 +2587,7 @@ function renderFlow(){
   });
   sub.innerHTML = `当前目标：<b>${k}V（${statNames(order)}）${natureText}${finalGenderText}</b> · 全部从 1V 自造需 <b>${totalLeaves}</b> 只 1V、孵蛋 <b>${fullBreeds}</b> 次` +
     (plan.saved ? ` · 已用你的素材顶替 <b>${plan.saved}</b> 个 1V 叶、省 <b>${plan.tree.savedBreeds}</b> 次孵蛋（橙色节点）` : ' · 树里暂时没用上你的库存素材（橙色节点）') +
-    ` · 当前树 ${batchInfo.total} 个蛋，按 ${bs.parallel} 蛋并行约 <b>${batchInfo.batches.length}</b> 批`;
+    ` · 当前展示 <b>${modeLabel}</b> 方案：主树 ${batchInfo.total} 个蛋，按 ${bs.parallel} 蛋并行约 <b>${batchInfo.batches.length}</b> 批`;
   renderFlowBatches(plan, order, batchInfo, bs);
   tree.innerHTML = needNature && targetNature
     ? renderNatureSvg(order, targetNature, plan.nature, plan.tree, batchInfo, doneCtx)
@@ -2549,6 +2650,15 @@ function init(){
   if(pe) pe.addEventListener('input', ()=>{ saveBatchSettings(); renderPrice(); renderFlow(); });
   if(fr) fr.addEventListener('change', ()=>{ saveBatchSettings(); renderPrice(); renderFlow(); });
   if(fl) fl.addEventListener('change', ()=>{ saveBatchSettings(); renderPrice(); renderFlow(); });
+  const planModeSel=document.getElementById('flowPlanMode');
+  if(planModeSel) planModeSel.addEventListener('change', renderFlow);
+  const buyBox=document.getElementById('buyPlan');
+  if(buyBox) buyBox.addEventListener('click', e=>{
+    const btn=e.target.closest && e.target.closest('button[data-plan-mode]');
+    if(!btn) return;
+    if(planModeSel) planModeSel.value=btn.dataset.planMode;
+    switchTab('flow');
+  });
   const batchBox = document.getElementById('flowBatches');
   if(batchBox) batchBox.addEventListener('change', e=>{
     const sel = e.target.closest && e.target.closest('select[data-first-idx]');
