@@ -594,9 +594,8 @@ function toggleTreeDoneNode(node){
   if(!key) return;
   if(treeDoneNodes[key]) delete treeDoneNodes[key]; else treeDoneNodes[key]=true;
   saveTreeDoneNodes();
-  const done=!!treeDoneNodes[key];
-  node.classList.toggle('is-done', done);
-  node.setAttribute('aria-pressed', done?'true':'false');
+  // 重新渲染以折叠/展开已完成节点的前置子树，同时保留当前滚动位置。
+  if(typeof renderFlow==='function') renderFlow();
 }
 function bindTreePan(scrollEl){
   if(!scrollEl || scrollEl._panBound) return;
@@ -1946,11 +1945,35 @@ function renderNatureSvg(order, targetNature, natureInfo, mainTree, batchInfo, d
     (n.children||[]).forEach((c,ci)=>markMain(c, path?`${path}-${ci}`:`${ci}`));
   };
   markMain(mainProduct);
+  const doneInfoOf=node=>{
+    let id='', clickable=false;
+    if(mainNodes.has(node)){
+      id=node._donePath; clickable=!node.prebuilt && !!node.children;
+    } else if(node===root){
+      id='t'; clickable=true;
+    } else if(node.kind==='baseNature'){
+      id='base'; clickable=false;
+    } else if(node.kind==='natureCarrier'){
+      id='n:'+node.natureKey; clickable=true;
+    } else if(node.kind==='plain'){
+      id='n:'+node.natureKey; clickable=!!node.children && node.level>=2;
+    }
+    return {clickable, full:id?`${doneCtx}|${id}`:''};
+  };
+  const markNatureDone=(n,hidden=false)=>{
+    const info=doneInfoOf(n);
+    n._doneClickable=info.clickable;
+    n._doneFull=info.full;
+    n._isDone=!!(info.clickable && info.full && treeDoneNodes[info.full]);
+    n._hiddenByDone=hidden;
+    (n.children||[]).forEach(c=>markNatureDone(c, hidden || n._isDone));
+  };
+  markNatureDone(root,false);
   let leafCount=0, maxDepth=0;
   const place=(n,depth)=>{
     n.depth=depth;
     if(depth>maxDepth) maxDepth=depth;
-    if(n.children){
+    if(n.children && !n._isDone){
       n.children.forEach(c=>place(c,depth+1));
       n.cy=(n.children[0].cy+n.children[1].cy)/2;
     } else {
@@ -1969,26 +1992,12 @@ function renderNatureSvg(order, targetNature, natureInfo, mainTree, batchInfo, d
   const requiredGenders = batchInfo?.requiredGenderByNode || new Map();
   const natureGenderOf=key=>natureFirstGenders[key]||'';
   const natureAutoGenderOf=key=>{ const g=natureGenderOf(key); return g?oppositeGender(g):''; };
-  const doneInfoOf=node=>{
-    let id='', clickable=false;
-    if(mainNodes.has(node)){
-      id=node._donePath; clickable=!node.prebuilt && !!node.children;
-    } else if(node===root){
-      id='t'; clickable=true;
-    } else if(node.kind==='baseNature'){
-      id='base'; clickable=false;
-    } else if(node.kind==='natureCarrier'){
-      id='n:'+node.natureKey; clickable=true;
-    } else if(node.kind==='plain'){
-      id='n:'+node.natureKey; clickable=!!node.children && node.level>=2;
-    }
-    return {clickable, full:id?`${doneCtx}|${id}`:''};
-  };
   let edges='', nodes='';
   const drawNode=(n)=>{
+    if(n._hiddenByDone) return '';
     const x=xOf(n), y=n.cy-nodeH/2;
     const doneInfo=doneInfoOf(n);
-    const isDone=!!(doneInfo.clickable && treeDoneNodes[doneInfo.full]);
+    const isDone=n._isDone;
     let label='', sub='', cls='tree-node', badge='';
     if(mainNodes.has(n)){
       label = `${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
@@ -2095,7 +2104,7 @@ function renderNatureSvg(order, targetNature, natureInfo, mainTree, batchInfo, d
     return s+'</g>';
   };
   const walk=(n)=>{
-    if(n.children){
+    if(n.children && !n._isDone){
       const px=xOf(n), py=n.cy;
       n.children.forEach((c,idx)=>{
         const cx=xOf(c)+nodeW, cy=c.cy;
@@ -2126,7 +2135,7 @@ function renderNatureSvg(order, targetNature, natureInfo, mainTree, batchInfo, d
       });
     }
     nodes+=drawNode(n);
-    (n.children||[]).forEach(walk);
+    (n.children||[]).forEach(c=>{ if(!c._hiddenByDone) walk(c); });
   };
   walk(root);
   const height=padY*2+nodeH+(leafCount-1)*rowH;
@@ -2137,18 +2146,29 @@ function renderNatureSvg(order, targetNature, natureInfo, mainTree, batchInfo, d
     const g=natureAutoGenderOf(item.randomKey);
     return `<div class="batch-first-item auto-locked"><label>② ${item.label} · 自动锁</label><select disabled><option>${g||'待1号填写'}</option></select><div style="font-size:11px;color:#5b21b6;margin-top:3px">${g?`①填${oppositeGender(g)} → 自动${g}`:'填好①后自动'}</div></div>`;
   }).join('')}</div></div>`:''}</div>`:'';
-  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图上下左右平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg nature-tree" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="保性格手孵蛋树状图">${edges}${nodes}</svg></div>${controlsHtml}`;
+  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图上下左右平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”（标记后折叠前置节点）</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg nature-tree" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="保性格手孵蛋树状图">${edges}${nodes}</svg></div>${controlsHtml}`;
 }
 function renderFlowSvg(tree, order, natureChain, batchInfo, doneCtx){
   const targetDex = findDex((document.getElementById('targetName')||{}).value||'');
   const targetShort = (targetDex && targetDex.zh) || '目标种';
+  const markDonePaths=(n,path='')=>{
+    n._donePath='m:'+path;
+    (n.children||[]).forEach((c,ci)=>markDonePaths(c, path?`${path}-${ci}`:`${ci}`));
+  };
+  markDonePaths(tree);
+  const markDoneState=(n,hidden=false)=>{
+    n._hiddenByDone=hidden;
+    n._isDone=!!(!n.prebuilt && n.children && treeDoneNodes[`${doneCtx}|${n._donePath}`]);
+    (n.children||[]).forEach(c=>markDoneState(c, hidden || n._isDone));
+  };
+  markDoneState(tree);
   const leaves=[];
-  const collect=n=>{ if(n.children) n.children.forEach(collect); else leaves.push(n); };
+  const collect=n=>{ if(n.children && !n._isDone) n.children.forEach(collect); else leaves.push(n); };
   collect(tree);
   const nodeW=180, nodeH=32, padX=96, padY=30, levelGap=230, rowH=38;
   leaves.forEach((leaf,idx)=>{ leaf._y = padY + idx*rowH + nodeH/2; });
   const assignY=n=>{
-    if(!n.children) return n._y;
+    if(!n.children || n._isDone) return n._y;
     const y1=assignY(n.children[0]), y2=assignY(n.children[1]);
     n._y=(y1+y2)/2; return n._y;
   };
@@ -2161,7 +2181,7 @@ function renderFlowSvg(tree, order, natureChain, batchInfo, doneCtx){
   const height = mainHeight;
   let edges='';
   const drawEdges = n=>{
-    if(!n.children) return;
+    if(!n.children || n._isDone) return;
     const pX=xOf(n), pY=n._y;
     const uniques=[order[n.level-2], order[n.i]];
     n.children.forEach((c,idx)=>{
@@ -2179,15 +2199,11 @@ function renderFlowSvg(tree, order, natureChain, batchInfo, doneCtx){
   const finalNodes = new Set((batchInfo?.tasks||[]).filter(t=>t.final).map(t=>t.node));
   const autoPartners = new Set((batchInfo?.pairs||[]).map(p=>p.partnerNode).filter(Boolean));
   const requiredGenders = batchInfo?.requiredGenderByNode || new Map();
-  const markDonePaths=(n,path='')=>{
-    n._donePath='m:'+path;
-    (n.children||[]).forEach((c,ci)=>markDonePaths(c, path?`${path}-${ci}`:`${ci}`));
-  };
-  markDonePaths(tree);
   const drawNodes = n=>{
+    if(n._hiddenByDone) return '';
     const x=xOf(n), y=n._y-nodeH/2;
     const doneFull=(!n.prebuilt && n.children) ? `${doneCtx}|${n._donePath}` : '';
-    const isDone=!!(doneFull && treeDoneNodes[doneFull]);
+    const isDone=n._isDone;
     const label = `${n.level}V ${statNames(nodeStatsAt(order,n.level,n.i))}`;
     let cls = n.prebuilt ? 'tree-node prebuilt' : (n.children?'tree-node':'tree-node leaf');
     if(n.maternalSpine) cls += ' target-spine';
@@ -2241,7 +2257,7 @@ function renderFlowSvg(tree, order, natureChain, batchInfo, doneCtx){
     if(n.children) out += drawNodes(n.children[0])+drawNodes(n.children[1]);
     return out;
   };
-  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图上下左右平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="孵蛋树状图">${edges}${drawNodes(tree)}</svg></div>`;
+  return `<div class="tree-pan-hint"><b>拖动</b>：按住树状图上下左右平移 · <b>点击蛋节点</b>：标记 / 取消“生过了”（标记后折叠前置节点）</div><div class="tree-scroll" data-tree-scope="${doneCtx}"><svg class="tree-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="孵蛋树状图">${edges}${drawNodes(tree)}</svg></div>`;
 }
 function flowInvHtml(plan, targetMask, targetDex){
   const targetShort = (targetDex && targetDex.zh) || '目标成品';
