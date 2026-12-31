@@ -1676,7 +1676,19 @@ function cheapestFlowPlan(stats, targetMask, targetDex){
           return a.batchRounds<b.batchRounds;
         };
         if(carrier){
-          if(better(candidate,bestCarrier)) bestCarrier=candidate;
+          const betterCarrier=(a,b)=>{
+            if(!b) return true;
+            const k=a.order.length;
+            const aFinal=(a.nature.carrierLevel||0)===k-1;
+            const bFinal=(b.nature.carrierLevel||0)===k-1;
+            // 现有对性性格手够做最后一个时，必须放在性格链最后一级，不能为了省钱把它降到中间层再合成一次。
+            if(aFinal!==bFinal) return aFinal;
+            if(a.cost!==b.cost) return a.cost<b.cost;
+            if(a.saved!==b.saved) return a.saved>b.saved;
+            if((a.nature.carrierLevel||0)!==(b.nature.carrierLevel||0)) return (a.nature.carrierLevel||0)>(b.nature.carrierLevel||0);
+            return a.batchRounds<b.batchRounds;
+          };
+          if(betterCarrier(candidate,bestCarrier)) bestCarrier=candidate;
         } else if(!bestCarrier){
           // 只要某一种排序/候选能让已有对性性格手直接顶替，优先采用顶替方案。
         }
@@ -1685,7 +1697,13 @@ function cheapestFlowPlan(stats, targetMask, targetDex){
     }
     return bestCarrier || best;
   };
+  const carrierRank=p=>{
+    if(!p.nature || !p.nature.carrier) return 0;
+    return (p.nature.carrierLevel||0)===p.order.length-1 ? 2 : 1;
+  };
   return searchFlowAvailability(genderBase, evalState, (a,b)=>{
+    const ar=carrierRank(a), br=carrierRank(b);
+    if(ar!==br) return ar>br;
     if(a.cost!==b.cost) return a.cost<b.cost;
     if(a.saved!==b.saved) return a.saved>b.saved;
     return a.batchRounds<b.batchRounds;
